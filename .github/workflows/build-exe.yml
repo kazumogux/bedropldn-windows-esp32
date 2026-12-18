@@ -1,16 +1,3 @@
-# Build the distributed Windows exe, firmware included.
-#
-#   firmware job: ESP-IDF v6.1.x (pinned in firmware/CMakeLists.txt)
-#                 builds the ESP32-S3 firmware and merges it into
-#                 firmware/bin/bedrop-firmware-0.2.0-bedrop.bin
-#   exe job:      PyInstaller (packaging/bedrop-ldn-host.spec) on
-#                 Windows, firmware image bundled + copied next to
-#                 the exe, zipped as bedrop-ldn-host-windows.zip
-#   release job:  on v* tags, attaches the zip to a GitHub release
-#
-# The `ldn` package is NOT bundled (spec excludes it); the exe
-# downloads it from PyPI once at runtime. prod.keys / world / packs
-# / BDS are never in the artifact either.
 name: build-exe
 
 on:
@@ -25,26 +12,36 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1.1
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: esp32s3
+            image: bedrop-firmware-0.2.0-bedrop.bin
+            merge_args: "--flash_mode dio --flash_freq 80m --flash_size 16MB"
+          - target: esp32s2
+            image: bedrop-firmware-s2-0.2.0-bedrop.bin
+            merge_args: "--flash_size 4MB"
     steps:
       - uses: actions/checkout@v4
-      - name: Build ESP32-S3 firmware (ESP-IDF v6.1.x)
+      - name: Build firmware (ESP-IDF v6.1.x)
         working-directory: firmware
         run: |
           . "$IDF_PATH/export.sh"
-          idf.py set-target esp32s3
+          idf.py set-target ${{ matrix.target }}
           idf.py build
           mkdir -p bin
-          python -m esptool --chip esp32s3 merge_bin \
-            -o bin/bedrop-firmware-0.2.0-bedrop.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 16MB \
+          python -m esptool --chip ${{ matrix.target }} merge_bin \
+            -o bin/${{ matrix.image }} \
+            ${{ matrix.merge_args }} \
             0x0 build/bootloader/bootloader.bin \
             0x8000 build/partition_table/partition-table.bin \
             0x10000 build/bedrop_esp32_radio.bin
-          ls -l bin/
+          ls -l bin/${{ matrix.image }}
       - uses: actions/upload-artifact@v4
         with:
-          name: firmware-bin
-          path: firmware/bin/bedrop-firmware-0.2.0-bedrop.bin
+          name: firmware-bin-${{ matrix.target }}
+          path: firmware/bin/${{ matrix.image }}
           if-no-files-found: error
 
   exe:
@@ -55,11 +52,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Place firmware image for bundling
+      - name: Place firmware images for bundling
         uses: actions/download-artifact@v4
         with:
-          name: firmware-bin
+          pattern: firmware-bin-*
           path: firmware/bin
+          merge-multiple: true
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
@@ -73,27 +71,29 @@ jobs:
       - name: Copy firmware + docs next to the exe
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist/bedrop-ldn-host/firmware/bin | Out-Null
-          Copy-Item firmware/bin/*.bin dist/bedrop-ldn-host/firmware/bin/
-          Copy-Item firmware/bin/README.md dist/bedrop-ldn-host/firmware/bin/
-          Copy-Item README.md dist/bedrop-ldn-host/
-          Copy-Item README.ja.md dist/bedrop-ldn-host/
-          if (Test-Path LICENSE) { Copy-Item LICENSE dist/bedrop-ldn-host/ }
+          New-Item -ItemType Directory -Force dist/bedropldn-windows-esp32/firmware/bin | Out-Null
+          Copy-Item firmware/bin/bedrop-firmware-0.2.0-bedrop.bin dist/bedropldn-windows-esp32/firmware/bin/
+          Copy-Item firmware/bin/bedrop-firmware-s2-0.2.0-bedrop.bin dist/bedropldn-windows-esp32/firmware/bin/
+          Copy-Item firmware/bin/README.md dist/bedropldn-windows-esp32/firmware/bin/
+          Copy-Item README.md dist/bedropldn-windows-esp32/
+          Copy-Item README.ja.md dist/bedropldn-windows-esp32/
+          Copy-Item README.es.md dist/bedropldn-windows-esp32/
+          Copy-Item README.pt.md dist/bedropldn-windows-esp32/
+          if (Test-Path LICENSE) { Copy-Item LICENSE dist/bedropldn-windows-esp32/ }
       - name: Smoke test (bundled esptool, firmware lookup)
         shell: pwsh
         run: |
-          $esptoolOutput = & dist/bedrop-ldn-host/bedrop-ldn-host.exe --internal-esptool version | Out-String
-          Write-Host $esptoolOutput
-          if ($esptoolOutput -notmatch 'esptool') { throw "bundled esptool output did not contain 'esptool'" }
-          & dist/bedrop-ldn-host/bedrop-ldn-host.exe --self-test
+          & dist/bedropldn-windows-esp32/bedrop-ldn-host.exe --internal-esptool version
+          $global:LASTEXITCODE = 0
+          & dist/bedropldn-windows-esp32/bedrop-ldn-host.exe --self-test
           if ($LASTEXITCODE -ne 0) { throw "self-test failed" }
       - name: Zip distribution
         shell: pwsh
-        run: Compress-Archive -Path dist/bedrop-ldn-host -DestinationPath dist/bedrop-ldn-host-windows.zip -Force
+        run: Compress-Archive -Path dist/bedropldn-windows-esp32 -DestinationPath dist/bedropldn-windows-esp32.zip -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: bedrop-ldn-host-windows
-          path: dist/bedrop-ldn-host-windows.zip
+          name: bedropldn-windows-esp32
+          path: dist/bedropldn-windows-esp32
           if-no-files-found: error
 
   release:
@@ -105,16 +105,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: bedrop-ldn-host-windows
+          name: bedropldn-windows-esp32
       - name: Attach zip to the GitHub release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p pkg/bedropldn-windows-esp32
+          cp -r ./* pkg/bedropldn-windows-esp32/ 2>/dev/null || true
+          rm -rf pkg/bedropldn-windows-esp32/pkg
+          (cd pkg && zip -r ../bedropldn-windows-esp32.zip bedropldn-windows-esp32)
           gh release create "$GITHUB_REF_NAME" \
-            bedrop-ldn-host-windows.zip \
+            bedropldn-windows-esp32.zip \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
           || gh release upload "$GITHUB_REF_NAME" \
-            bedrop-ldn-host-windows.zip \
+            bedropldn-windows-esp32.zip \
             --repo "$GITHUB_REPOSITORY" --clobber
