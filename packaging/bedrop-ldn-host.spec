@@ -55,7 +55,12 @@ if os.path.isdir(firmware_bin):
         if name.endswith(".bin") or name == "README.md":
             datas.append(
                 (os.path.join(firmware_bin, name), "firmware/bin"))
-for name in ("README.md", "README.ja.md", "LICENSE"):
+icon_path = os.path.join(ROOT, "packaging", "assets",
+                         "bedrop-icon.ico")
+if os.path.isfile(icon_path):
+    datas.append((icon_path, "."))
+for name in ("README.md", "README.ja.md", "README.es.md",
+             "README.pt.md", "LICENSE"):
     path = os.path.join(ROOT, name)
     if os.path.isfile(path):
         datas.append((path, "."))
@@ -82,6 +87,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="bedrop-ldn-host",
+    icon=icon_path if os.path.isfile(icon_path) else None,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -128,5 +134,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="bedrop-ldn-host",
+    name="bedropldn-windows-esp32",
 )

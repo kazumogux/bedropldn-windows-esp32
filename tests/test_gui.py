@@ -127,12 +127,12 @@ class TextContentTest(unittest.TestCase):
     def test_prerequisites_and_credits(self):
         for needle in ("26.62", "23.0.1", "キャッシュ済みのフレンド",
                        "オンライン更新は禁止", "表示言語を英語",
-                       "多言語版のみ対応", "日本国内版は未対応", "正式リリースでは対応手順を記載予定"):
+                       "texts追加手順", "日本国内版", "kaihen-sdcard",
+                       "SDカードのルートへ"):
             self.assertIn(needle, gui.PREREQUISITES_TEXT)
-        for needle in ("texts", "ja_JP", "languages.json"):
-            self.assertNotIn(needle, gui.PREREQUISITES_TEXT)
         for name in ("Gezine", "falsidge", "safenut", "Belopode",
-                     "kinnay", "Yannik", "kayvzXD"):
+                     "kinnay", "Yannik", "kayvzXD", "ouncebrew",
+                     "Alberto Antonio Mariscal"):
             self.assertIn(name, gui.CREDITS_TEXT)
 
     def test_hosting_tab_is_scrollable(self):
@@ -158,7 +158,47 @@ class TextContentTest(unittest.TestCase):
         self.assertIn('lang_box.grid(row=0, column=1', source)
         self.assertIn('lang_var.set(LANGUAGE_LABELS[code])', source)
         self.assertEqual(gui.LANGUAGE_LABELS,
-                         {"ja": "日本語", "en": "English"})
+                         {"ja": "日本語", "en": "English",
+                          "es": "Español", "pt": "Português"})
+
+    def test_hosting_tab_order(self):
+        self.assertEqual(
+            gui.HOSTING_SECTIONS,
+            ("prerequisites", "download", "settings", "persist",
+             "controls", "log"))
+        source = Path(gui.__file__).read_text(encoding="utf-8")
+        positions = [
+            source.index('make_card("prerequisites_title")'),
+            source.index('make_card("download_title")'),
+            source.index('make_card("settings_title")'),
+            source.index('make_card("persist_title")'),
+        ]
+        self.assertEqual(positions, sorted(positions))
+        # Guide chapters follow the same flow.
+        titles = [s[0] for s in gui.GUIDE_SECTIONS]
+        self.assertLess(titles.index("guide_prepare_title"),
+                        titles.index("guide_world_title"))
+        self.assertLess(titles.index("guide_world_title"),
+                        titles.index("guide_firmware_title"))
+        self.assertLess(titles.index("guide_firmware_title"),
+                        titles.index("guide_hosting_title"))
+
+    def test_no_prototype_or_not_fetched_wording(self):
+        for lang in gui.LANGUAGES:
+            for value in gui.STRINGS[lang].values():
+                for banned in ("試作", "prototype", "Prototype",
+                               "pre-release", "preリリース",
+                               "取得対象外", "not fetched",
+                               "no se descarga", "não é baixado"):
+                    self.assertNotIn(banned, value, (lang, banned))
+            text = gui.guide_text(lang)
+            self.assertIn("kaihen-sdcard", text)
+            self.assertIn("ouncebrew", text)
+
+    def test_guide_readability_spacing(self):
+        formatted = gui.format_guide_body("intro\n1. one\n2. two")
+        self.assertIn("intro\n\n1. one\n\n2. two", formatted)
+        self.assertIn("\n\n", gui.guide_text("ja"))
 
     def test_port_enumeration_returns_list(self):
         self.assertIsInstance(gui.list_serial_ports(), list)
@@ -166,8 +206,11 @@ class TextContentTest(unittest.TestCase):
 
 class I18nTest(unittest.TestCase):
     def test_languages_have_same_keys(self):
-        self.assertEqual(set(gui.STRINGS), {"ja", "en"})
-        self.assertEqual(set(gui.STRINGS["ja"]), set(gui.STRINGS["en"]))
+        self.assertEqual(set(gui.STRINGS), {"ja", "en", "es", "pt"})
+        self.assertEqual(gui.LANGUAGES, ("ja", "en", "es", "pt"))
+        for lang in ("en", "es", "pt"):
+            self.assertEqual(set(gui.STRINGS["ja"]),
+                             set(gui.STRINGS[lang]), lang)
         for table in gui.STRINGS.values():
             for value in table.values():
                 self.assertTrue(value.strip())
@@ -182,13 +225,14 @@ class I18nTest(unittest.TestCase):
         for needle in ("26.62", "23.0.1", "cached friend",
                        "Never update online",
                        "display language to English",
-                       "only the multi-language model",
-                       "Japanese domestic model is not supported in this pre-release"):
+                       "Only the multi-language model",
+                       "Japanese domestic model is not supported",
+                       "kaihen-sdcard", "root of the SD card"):
             self.assertIn(needle, en["prerequisites"])
         for needle in ("texts", "ja_JP", "languages.json"):
             self.assertNotIn(needle, en["prerequisites"])
         for name in ("Gezine", "falsidge", "safenut", "Belopode",
-                     "kinnay", "Yannik", "kayvzXD"):
+                     "kinnay", "Yannik", "kayvzXD", "ouncebrew"):
             self.assertIn(name, en["credits"])
         # Labels actually differ between languages.
         for key in ("start", "stop", "port", "channel", "log_title"):
@@ -210,16 +254,18 @@ class GuideContentTest(unittest.TestCase):
             "Windows PC", "ESP32-S3", "v26.62", "23.0.1",
             "キャッシュ済みのフレンド",
             "BOOT", "prod.keys", "自分のSwitch 1",
-            "bedROPldnのsaveフォルダ",
+            "saveフォルダ", "kaihen-sdcard",
+            "SDカードのルートへコピー", "ouncebrew",
             "https://github.com/Belopode/bedROPldn",
             "nxapi nso auth", "nxapi nso friends",
             "認証リンク", "チャットへ貼らない",
             "Local Wireless", "グローバルリソースパック",
             "ワールドが見えない", "バージョン不一致",
             "ポートが見つからない", "オンライン更新は",
-            "試作", "参加〜パック配信は実機確認済み", "FW 23.6.0",
-            "表示言語を英語", "多言語版のみ",
-            "日本国内版は未対応",
+            "参加〜パック配信は実機確認済み", "FW 23.6.0", "Alberto",
+            "参加12/12",
+            "表示言語を英語", "texts追加手順",
+            "日本国内版",
             "Payload runner",
             "リソースパックの読み込みに失敗しました",
             "本体の設定→データ管理→セーブデータの管理",
@@ -240,11 +286,12 @@ class GuideContentTest(unittest.TestCase):
             "auth links", "into chat", "Local Wireless",
             "Global Resource Packs", "World does not appear",
             "Version mismatch", "port not found",
-            "Never update online", "Prototype",
+            "Never update online", "kaihen-sdcard",
+            "root of the SD card", "ouncebrew", "Alberto",
             "joining through pack delivery is verified",
             "FW 23.6.0", "display language to English",
-            "only the multi-language model",
-            "Japanese domestic model is not supported in this pre-release",
+            "Only the multi-language model",
+            "Japanese domestic model is not supported",
             "Payload runner", "Failed to load resource pack",
             "Data Management -> Manage Save Data",
             "worlds will also be deleted",
@@ -254,10 +301,11 @@ class GuideContentTest(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_guide_credits_and_status_both_languages(self):
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             table = gui.strings(lang)
             for name in ("Gezine", "falsidge", "safenut",
-                         "Belopode", "kinnay", "Yannik", "kayvzXD"):
+                         "Belopode", "kinnay", "Yannik", "kayvzXD",
+                         "ouncebrew", "Alberto Antonio Mariscal"):
                 self.assertIn(name, table["guide_credits_body"])
             self.assertTrue(table["status_notice"].strip())
             self.assertNotEqual(table["tab_host"], table["tab_guide"])
@@ -273,18 +321,18 @@ class GuideContentTest(unittest.TestCase):
         # Deletion: Settings may crash; delete Minecraft save data
         # via console Data Management (worlds are deleted too).
         self.assertIn("表示言語を英語", ja)
-        self.assertIn("多言語版のみ", ja)
-        self.assertIn("日本国内版は未対応", ja)
-        for needle in ("texts", "ja_JP", "languages.json",
+        self.assertIn("texts追加手順", ja)
+        self.assertIn("日本国内版", ja)
+        for needle in ("ja_JP.lang", "languages.json",
                        "manifest.json"):
-            self.assertNotIn(needle, ja)
+            self.assertIn(needle, ja)
         self.assertIn("設定に入るとエラーで落ちる場合があります", ja)
         self.assertIn("本体の設定→データ管理→セーブデータの管理", ja)
         self.assertIn("ワールドも消えるので注意", ja)
         self.assertNotIn("設定→ストレージ", ja)
         self.assertIn("display language to English", en)
-        self.assertIn("only the multi-language model", en)
-        self.assertIn("Japanese domestic model is not supported in this pre-release", en)
+        self.assertIn("Only the multi-language model", en)
+        self.assertIn("Japanese domestic model is not supported", en)
         for needle in ("texts", "ja_JP", "languages.json",
                        "manifest.json"):
             self.assertNotIn(needle, en)
@@ -292,17 +340,17 @@ class GuideContentTest(unittest.TestCase):
         self.assertIn("Data Management -> Manage Save Data", en)
         self.assertIn("worlds will also be deleted", en)
         self.assertNotIn("Settings -> Storage", en)
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             notice = gui.strings(lang)["status_notice"]
             self.assertIn("23.6.0", notice)
             self.assertIn("23.0.1", notice)
 
     def test_guide_commands_exact_and_placeholder_only(self):
         self.assertNotIn("firmware", gui.GUIDE_COMMANDS)
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             self.assertNotIn("idf.py", gui.guide_text(lang))
         self.assertNotIn("dependencies", gui.GUIDE_COMMANDS)
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             self.assertNotIn("start-gui.bat", gui.guide_text(lang))
             self.assertNotIn("python.org", gui.guide_text(lang))
         ja = gui.guide_text("ja")
@@ -329,7 +377,7 @@ class GuideContentTest(unittest.TestCase):
 
     def test_guide_section_keys_exist_in_both_languages(self):
         for title_key, body_key, command_key in gui.GUIDE_SECTIONS:
-            for lang in ("ja", "en"):
+            for lang in ("ja", "en", "es", "pt"):
                 self.assertIn(title_key, gui.STRINGS[lang])
                 self.assertIn(body_key, gui.STRINGS[lang])
             if command_key is not None:
@@ -374,7 +422,7 @@ class RenderGuideCommandsTest(unittest.TestCase):
         cmds = gui.render_guide_commands(
             "COM5", "prod.keys", "save", 6, f"  {dummy}  ")
         self.assertIn(f"--nsa-id '{dummy}'", cmds["cli_host"])
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             text = gui.guide_text(
                 lang, "COM5", "prod.keys", "save", 6, dummy)
             self.assertIn(f"--nsa-id '{dummy}'", text)
@@ -488,8 +536,27 @@ class AutoDetectPortTest(unittest.TestCase):
         self.assertIsNone(picked)
         self.assertEqual(candidates, [])
 
+    def test_s2_mini_tinyusb_cdc_wins(self):
+        infos = [
+            _info("COM3", 0x1A86, 0x55D3, "USB Serial Port"),
+            _info("COM7", 0x303A, 0x4001, "TinyUSB CDC"),
+            _info("COM1"),
+        ]
+        picked, candidates = gui.pick_esp32_port(infos)
+        self.assertEqual(picked, "COM7")
+        self.assertEqual(candidates[0], "COM7")
+
+    def test_s2_bootloader_is_candidate(self):
+        infos = [_info("COM5", 0x303A, 0x0002, "USB JTAG/serial")]
+        picked, _ = gui.pick_esp32_port(infos)
+        self.assertEqual(picked, "COM5")
+        # Flashed CDC outranks the bootloader port.
+        infos.append(_info("COM6", 0x303A, 0x4001, "TinyUSB CDC"))
+        picked, _ = gui.pick_esp32_port(infos)
+        self.assertEqual(picked, "COM6")
+
     def test_autodetect_strings_both_languages(self):
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             table = gui.strings(lang)
             self.assertIn("{port}", table["port_autodetected"])
             self.assertIn("{ports}", table["port_candidates"])
@@ -501,7 +568,7 @@ class FlashControllerTest(unittest.TestCase):
         logs, states = [], []
         controller = gui.FlashController(
             on_log=logs.append, on_state=states.append,
-            flash_fn=lambda port, on_log: on_log(f"flash {port}")
+            flash_fn=lambda port, on_log, board="esp32s3", lang="ja": on_log(f"flash {port} {board}")
             or True)
         controller.start("COM9")
         controller.join(timeout=5)
@@ -514,7 +581,7 @@ class FlashControllerTest(unittest.TestCase):
         states = []
         controller = gui.FlashController(
             on_log=lambda text: None, on_state=states.append,
-            flash_fn=lambda port, on_log: False)
+            flash_fn=lambda port, on_log, board="esp32s3", lang="ja": False)
         controller.start("COM9")
         controller.join(timeout=5)
         self.assertEqual(states, ["書き込み中", "エラー"])
@@ -553,9 +620,11 @@ class PortHintTest(unittest.TestCase):
     def test_port_hint_both_languages(self):
         ja = gui.strings("ja")["port_hint"]
         en = gui.strings("en")["port_hint"]
-        self.assertIn("ネイティブUSB側のソケットに接続", ja)
+        self.assertIn("ネイティブUSB側のソケット", ja)
+        self.assertIn("S2 MiniはUSB-C", ja)
         self.assertIn("UART側ではありません", ja)
         self.assertIn("native USB socket", en)
+        self.assertIn("S2 Mini: USB-C", en)
         self.assertIn("not the UART socket", en)
 
     def test_guide_wording_matches_port_hint(self):
@@ -571,7 +640,7 @@ class PortHintTest(unittest.TestCase):
 
 class GuideLinkTest(unittest.TestCase):
     def test_segments_reconstruct_all_guide_bodies(self):
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             for _title, body_key, _cmd in gui.GUIDE_SECTIONS:
                 text = gui.STRINGS[lang][body_key]
                 segments = gui.guide_link_segments(text)
@@ -603,7 +672,7 @@ class GuideLinkTest(unittest.TestCase):
         self.assertNotIn("bedROPldn", links)
 
     def test_guide_bodies_have_expected_links_both_languages(self):
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             urls = set()
             for _title, body_key, _cmd in gui.GUIDE_SECTIONS:
                 for _seg, url in gui.guide_link_segments(
@@ -632,12 +701,12 @@ class GuideLinkTest(unittest.TestCase):
 
 class GuideBodyHeightTest(unittest.TestCase):
     def test_height_estimate_sane_for_all_bodies(self):
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             for _title, body_key, _cmd in gui.GUIDE_SECTIONS:
                 height = gui.guide_body_height(
                     gui.STRINGS[lang][body_key])
                 self.assertGreaterEqual(height, 1)
-                self.assertLessEqual(height, 32)
+                self.assertLessEqual(height, 44)
         self.assertEqual(gui.guide_body_height(""), 1)
         self.assertGreater(
             gui.guide_body_height("あ" * 500),
@@ -697,7 +766,7 @@ class SettingsPersistenceTest(unittest.TestCase):
     def test_missing_or_corrupt_file_defaults(self):
         defaults = {"prod_keys": "", "world_dir": "", "channel": 6,
                     "persist_dir": "", "persist_method": "offline",
-                    "lang": ""}
+                    "lang": "", "board": "esp32s3"}
         self.assertEqual(
             gui.load_gui_settings(path=self.settings), defaults)
         self.settings.parent.mkdir(parents=True)
@@ -744,7 +813,7 @@ class PersistGuiTest(unittest.TestCase):
                        "0.2.0-bedrop", "Start offline AP",
                        "https://github.com/kayvzXD/bedropFS-kaihen"):
             self.assertIn(needle, en)
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             table = gui.strings(lang)
             for key in ("persist_title", "console_ip",
                         "persist_dir", "persist_install",
@@ -841,7 +910,7 @@ class ProgressBarTest(unittest.TestCase):
     def test_flash_progress_events(self):
         events = []
 
-        def fake_flash(port, on_log):
+        def fake_flash(port, on_log, board="esp32s3", lang="ja"):
             on_log("Connecting........")
             on_log("Writing at 0x00000000... (10 %)")
             on_log("Writing at 0x00010000... (5 %)")  # trio restart
@@ -864,7 +933,7 @@ class ProgressBarTest(unittest.TestCase):
         events = []
         controller = gui.FlashController(
             on_log=lambda text: None, on_state=lambda s: None,
-            flash_fn=lambda port, on_log: False,
+            flash_fn=lambda port, on_log, board="esp32s3": False,
             on_progress=events.append)
         controller.start("COM9")
         controller.join(timeout=5)
@@ -903,7 +972,7 @@ class ProgressBarTest(unittest.TestCase):
              ("persist", 1.0, "done")])
 
     def test_progress_strings_both_languages(self):
-        for lang in ("ja", "en"):
+        for lang in ("ja", "en", "es", "pt"):
             table = gui.strings(lang)
             for key in ("progress_idle", "progress_flashing",
                         "progress_hosting", "progress_persist",
@@ -919,6 +988,16 @@ class StartupLanguageTest(unittest.TestCase):
             self.assertEqual(
                 gui.detect_startup_language(name), "ja", name)
 
+    def test_spanish_portuguese_locale_starts_es_pt(self):
+        for name in ("es_ES.UTF-8", "es-MX", "Spanish_Spain.1252",
+                     "es"):
+            self.assertEqual(
+                gui.detect_startup_language(name), "es", name)
+        for name in ("pt_BR.UTF-8", "pt-PT", "Portuguese_Brazil",
+                     "pt"):
+            self.assertEqual(
+                gui.detect_startup_language(name), "pt", name)
+
     def test_other_locale_starts_english(self):
         for name in ("en_US.UTF-8", "fr_FR", "C", "", None):
             self.assertEqual(
@@ -927,11 +1006,73 @@ class StartupLanguageTest(unittest.TestCase):
     def test_saved_language_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             settings = Path(tmp) / "settings.json"
-            gui.save_gui_settings("", "", 6, path=settings,
-                                  lang="en")
-            self.assertEqual(
-                gui.load_gui_settings(path=settings)["lang"], "en")
+            for lang in ("en", "es", "pt"):
+                gui.save_gui_settings("", "", 6, path=settings,
+                                      lang=lang)
+                self.assertEqual(
+                    gui.load_gui_settings(path=settings)["lang"],
+                    lang)
             gui.save_gui_settings("", "", 6, path=settings,
                                   lang="xx")
             self.assertEqual(
                 gui.load_gui_settings(path=settings)["lang"], "")
+
+
+class BoardSelectionTest(unittest.TestCase):
+    def test_board_strings_both_languages(self):
+        for lang in ("ja", "en", "es", "pt"):
+            table = gui.strings(lang)
+            self.assertTrue(table["board"].strip())
+            self.assertEqual(table["board_esp32s3"], "ESP32-S3")
+            self.assertEqual(table["board_esp32s2"],
+                             "ESP32-S2 Mini")
+            self.assertIn("{board}", table["flash_confirm_body"])
+            self.assertIn("Alberto Antonio Mariscal",
+                          table["credits"])
+            self.assertIn("Alberto Antonio Mariscal",
+                          table["guide_credits_body"])
+
+    def test_flash_controller_passes_board(self):
+        seen = []
+
+        def fake_flash(port, on_log, board="esp32s3", lang="ja"):
+            seen.append((port, board))
+            return True
+
+        controller = gui.FlashController(
+            on_log=lambda text: None, on_state=lambda s: None,
+            flash_fn=fake_flash)
+        controller.start("COM7", board="esp32s2")
+        controller.join(timeout=5)
+        self.assertEqual(seen, [("COM7", "esp32s2")])
+
+    def test_board_settings_round_trip(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "settings.json"
+            gui.save_gui_settings("", "", 6, path=path,
+                                  board="esp32s2")
+            loaded = gui.load_gui_settings(path=path)
+            self.assertEqual(loaded["board"], "esp32s2")
+            gui.save_gui_settings("", "", 6, path=path,
+                                  board="bogus")
+            loaded = gui.load_gui_settings(path=path)
+            self.assertEqual(loaded["board"], "esp32s3")
+
+
+class FontFamilyTest(unittest.TestCase):
+    def test_japanese_uses_yu_gothic_ui(self):
+        self.assertEqual(gui.font_family_for("ja"), "Yu Gothic UI")
+        for code in ("en", "es", "pt"):
+            self.assertEqual(gui.font_family_for(code), "Segoe UI")
+
+
+class LocalizedLogTest(unittest.TestCase):
+    def test_log_rerenders_in_other_language(self):
+        from bedrop_host import downloads
+        line = downloads._msg("ja", "downloading", name="x",
+                              url="https://example.invalid")
+        self.assertIn("取得します", str(line))
+        self.assertIn("Downloading", line.render("en"))
+        self.assertIn("Descargando", line.render("es"))

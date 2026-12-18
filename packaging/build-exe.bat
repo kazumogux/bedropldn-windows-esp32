@@ -2,8 +2,8 @@
 setlocal
 rem Build the distributed Windows exe (onedir) with PyInstaller.
 rem End users need no Python; building needs Python 3.12+.
-rem Output: dist\bedrop-ldn-host\bedrop-ldn-host.exe
-rem         dist\bedrop-ldn-host-windows.zip
+rem Output: dist\bedropldn-windows-esp32\bedrop-ldn-host.exe
+rem         dist\bedropldn-windows-esp32.zip
 cd /d "%~dp0.."
 
 set "PY="
@@ -37,9 +37,9 @@ if errorlevel 1 goto :fail
 rem Firmware images also sit next to the exe (visible / writable);
 rem the GUI searches there first, then inside the bundle.
 if exist "firmware\bin\*.bin" (
-  if not exist "dist\bedrop-ldn-host\firmware\bin" mkdir "dist\bedrop-ldn-host\firmware\bin"
-  copy /y "firmware\bin\*.bin" "dist\bedrop-ldn-host\firmware\bin\" >nul
-  copy /y "firmware\bin\README.md" "dist\bedrop-ldn-host\firmware\bin\" >nul
+  if not exist "dist\bedropldn-windows-esp32\firmware\bin" mkdir "dist\bedropldn-windows-esp32\firmware\bin"
+  copy /y "firmware\bin\*.bin" "dist\bedropldn-windows-esp32\firmware\bin\" >nul
+  copy /y "firmware\bin\README.md" "dist\bedropldn-windows-esp32\firmware\bin\" >nul
 ) else (
   echo.
   echo WARNING: no firmware binary in firmware\bin\ yet.
@@ -49,18 +49,20 @@ if exist "firmware\bin\*.bin" (
   echo firmware\bin\README.md. CI builds it automatically.
   echo.
 )
-copy /y "README.md" "dist\bedrop-ldn-host\" >nul
-copy /y "README.ja.md" "dist\bedrop-ldn-host\" >nul
-if exist "LICENSE" copy /y "LICENSE" "dist\bedrop-ldn-host\" >nul
+copy /y "README.md" "dist\bedropldn-windows-esp32\" >nul
+copy /y "README.ja.md" "dist\bedropldn-windows-esp32\" >nul
+copy /y "README.es.md" "dist\bedropldn-windows-esp32\" >nul
+copy /y "README.pt.md" "dist\bedropldn-windows-esp32\" >nul
+if exist "LICENSE" copy /y "LICENSE" "dist\bedropldn-windows-esp32\" >nul
 
 rem Smoke test: bundled esptool + firmware lookup (exit code only,
 rem the exe is windowed so it prints nothing). A windowed exe does
 rem not block cmd, so use start /wait to actually wait for it to
 rem exit; otherwise it can still be running (and locking its own
 rem file) when the zip step starts.
-start "" /wait "dist\bedrop-ldn-host\bedrop-ldn-host.exe" --internal-esptool version
+start "" /wait "dist\bedropldn-windows-esp32\bedrop-ldn-host.exe" --internal-esptool version
 if errorlevel 1 echo WARNING: bundled esptool smoke test failed.
-start "" /wait "dist\bedrop-ldn-host\bedrop-ldn-host.exe" --self-test
+start "" /wait "dist\bedropldn-windows-esp32\bedrop-ldn-host.exe" --self-test
 if errorlevel 1 echo WARNING: self-test failed ^(firmware binary missing?^).
 
 rem Make sure no smoke-test process is left holding the exe open.
@@ -74,9 +76,9 @@ rem code and verify the zip exists and is non-empty.
 set "ZIP_OK="
 for /l %%I in (1,1,5) do (
   if not defined ZIP_OK (
-    powershell -NoProfile -Command "$ErrorActionPreference='Stop'; try { Compress-Archive -Path 'dist\bedrop-ldn-host' -DestinationPath 'dist\bedrop-ldn-host-windows.zip' -Force } catch { Write-Host $_; exit 1 }"
+    powershell -NoProfile -Command "$ErrorActionPreference='Stop'; try { Compress-Archive -Path 'dist\bedropldn-windows-esp32' -DestinationPath 'dist\bedropldn-windows-esp32.zip' -Force } catch { Write-Host $_; exit 1 }"
     if not errorlevel 1 (
-      for %%F in ("dist\bedrop-ldn-host-windows.zip") do if %%~zF gtr 0 set "ZIP_OK=1"
+      for %%F in ("dist\bedropldn-windows-esp32.zip") do if %%~zF gtr 0 set "ZIP_OK=1"
     )
     if not defined ZIP_OK (
       echo Zip attempt %%I failed; waiting and retrying...
@@ -92,8 +94,8 @@ if not defined ZIP_OK (
 
 echo.
 echo Done:
-echo   dist\bedrop-ldn-host\bedrop-ldn-host.exe
-echo   dist\bedrop-ldn-host-windows.zip
+echo   dist\bedropldn-windows-esp32\bedrop-ldn-host.exe
+echo   dist\bedropldn-windows-esp32.zip
 pause
 exit /b 0
 
@@ -114,7 +116,7 @@ rem Wait until the exe can be opened for writing (not locked),
 rem up to ~10 seconds. Returns errorlevel 1 on timeout.
 set "LOCK_TRIES=0"
 :wait_unlocked_loop
-powershell -NoProfile -Command "try { $s=[IO.File]::Open('dist\bedrop-ldn-host\bedrop-ldn-host.exe','Open','ReadWrite','None'); $s.Close(); exit 0 } catch { exit 1 }"
+powershell -NoProfile -Command "try { $s=[IO.File]::Open('dist\bedropldn-windows-esp32\bedrop-ldn-host.exe','Open','ReadWrite','None'); $s.Close(); exit 0 } catch { exit 1 }"
 if not errorlevel 1 exit /b 0
 set /a LOCK_TRIES+=1
 if %LOCK_TRIES% geq 10 (

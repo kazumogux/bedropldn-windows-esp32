@@ -1,9 +1,12 @@
-"""Flash the ESP32-S3 firmware without ESP-IDF, via esptool.
+"""Flash the ESP32-S3 / ESP32-S2 Mini firmware without ESP-IDF, via esptool.
 
 Prebuilt images live in ``firmware/bin/`` next to the project root:
 
-- preferred: ``bedrop-firmware-0.2.0-bedrop.bin`` — a merged flash
-  image (bootloader + partition table + app) written at 0x0;
+- preferred: a merged flash image (bootloader + partition table +
+  app) written at 0x0 -- ``bedrop-firmware-0.2.0-bedrop.bin`` for
+  ESP32-S3, ``bedrop-firmware-s2-0.2.0-bedrop.bin`` for the
+  ESP32-S2 Mini (LOLIN S2 Mini; S2 support is based on Alberto
+  Antonio Mariscal's port);
 - or the ESP-IDF build trio copied as-is: ``bootloader.bin`` (0x0),
   ``partition-table.bin`` (0x8000), ``bedrop_esp32_radio.bin``
   (0x10000, ``app.bin`` also accepted).
@@ -34,6 +37,8 @@ hand.
 
 from __future__ import annotations
 
+from .logmsg import localized
+
 import os
 import struct
 import subprocess
@@ -53,6 +58,128 @@ from .resources import (
 
 FIRMWARE_VERSION = "0.2.0-bedrop"
 MERGED_IMAGE_NAME = f"bedrop-firmware-{FIRMWARE_VERSION}.bin"
+MERGED_IMAGE_NAME_S2 = f"bedrop-firmware-s2-{FIRMWARE_VERSION}.bin"
+
+_MESSAGES = {
+    "ja": {
+        "err_bundled_esptool": "error: 同梱esptoolを起動できませんでした。配布zipを展開し直してください。",
+        "installing_esptool": "esptoolが見つからないため pip でインストールします…",
+        "esptool_installed": "esptoolをインストールしました。",
+        "err_start_esptool": "error: esptoolを起動できません: {exc}",
+        "err_no_port": "error: ESP32ポートが未選択です。",
+        "err_no_binary": "error: 書き込み用バイナリがありません: {directory} に {name}（統合イメージ）を置いてください。作り方は firmware/bin/README.md を参照。",
+        "flashing": "ファームウェアを書き込んでいます…（失敗する場合はBOOTボタンを押しながら再試行）",
+        "flash_done": "ファームウェア書き込み完了。",
+        "err_flash_failed": "error: 書き込みに失敗しました (exit {code})。BOOTボタンを押しながら接続し、もう一度試してください。",
+        "reading": "ボードからファームウェアを読み出しています…（ボードはリセットされます。失敗する場合はBOOTボタンを押しながら再試行）",
+        "err_read_failed": "error: 読み出しに失敗しました (exit {code})。BOOTボタンを押しながら接続し、もう一度試してください。",
+        "err_partition_table": "error: パーティションテーブルを読めませんでした ({exc})。このボードにはbedROPファームウェア（{version}）が入っていない可能性があります。保存はしませんでした。",
+        "err_app_partition": "error: アプリパーティションの位置が不正です (offset 0x{offset:X}, size 0x{size:X})。保存はしませんでした。",
+        "app_partition": "アプリパーティション: offset 0x{offset:X}, size 0x{size:X}",
+        "err_truncated": "error: 読み出しが途中で終わっています ({got} / {total} bytes)。保存はしませんでした。",
+        "err_wrong_firmware": "error: このボードにはbedROPファームウェア（{version}）が入っていないようです（{problems}）。別のファームウェア（例: NX2）の可能性があります。保存はしませんでした。",
+        "saved": "ファームウェアを保存しました: {destination} ({size} bytes)。NVS領域は消去済みです。これで「ファームを書き込む」ボタンで他のボードへ書き込めます。",
+    },
+    "en": {
+        "err_bundled_esptool": "error: Could not run the bundled esptool. Please re-extract the distribution zip.",
+        "installing_esptool": "esptool not found; installing it with pip…",
+        "esptool_installed": "esptool installed.",
+        "err_start_esptool": "error: Could not start esptool: {exc}",
+        "err_no_port": "error: No ESP32 port selected.",
+        "err_no_binary": "error: No firmware binary found: place {name} (merged image) in {directory}. See firmware/bin/README.md.",
+        "flashing": "Flashing firmware… (if it fails, retry while holding BOOT)",
+        "flash_done": "Firmware flashing complete.",
+        "err_flash_failed": "error: Flashing failed (exit {code}). Connect while holding BOOT and try again.",
+        "reading": "Reading firmware from the board… (the board will reset; if it fails, retry while holding BOOT)",
+        "err_read_failed": "error: Reading failed (exit {code}). Connect while holding BOOT and try again.",
+        "err_partition_table": "error: Could not read the partition table ({exc}). This board may not carry the bedROP firmware ({version}); nothing was saved.",
+        "err_app_partition": "error: Implausible app partition (offset 0x{offset:X}, size 0x{size:X}); nothing was saved.",
+        "app_partition": "App partition: offset 0x{offset:X}, size 0x{size:X}",
+        "err_truncated": "error: Readback was truncated ({got} / {total} bytes); nothing was saved.",
+        "err_wrong_firmware": "error: This board does not appear to carry the bedROP firmware ({version}): {problems}. It may carry different firmware (e.g. NX2). Extraction refused; nothing was saved.",
+        "saved": "Saved firmware: {destination} ({size} bytes), NVS area scrubbed. The \"Flash firmware\" button can now write it to other boards.",
+    },
+    "es": {
+        "err_bundled_esptool": "error: No se pudo ejecutar el esptool incluido. Vuelve a extraer el zip de distribución.",
+        "installing_esptool": "esptool no encontrado; instalándolo con pip…",
+        "esptool_installed": "esptool instalado.",
+        "err_start_esptool": "error: No se pudo iniciar esptool: {exc}",
+        "err_no_port": "error: Ningún puerto ESP32 seleccionado.",
+        "err_no_binary": "error: No se encontró el binario de firmware: coloca {name} (imagen combinada) en {directory}. Consulta firmware/bin/README.md.",
+        "flashing": "Grabando el firmware… (si falla, reinténtalo manteniendo BOOT)",
+        "flash_done": "Grabación de firmware completa.",
+        "err_flash_failed": "error: La grabación falló (exit {code}). Conecta manteniendo BOOT y vuelve a intentarlo.",
+        "reading": "Leyendo el firmware de la placa… (la placa se reiniciará; si falla, reinténtalo manteniendo BOOT)",
+        "err_read_failed": "error: La lectura falló (exit {code}). Conecta manteniendo BOOT y vuelve a intentarlo.",
+        "err_partition_table": "error: No se pudo leer la tabla de particiones ({exc}). Esta placa puede no llevar el firmware bedROP ({version}); no se guardó nada.",
+        "err_app_partition": "error: Partición de aplicación no plausible (offset 0x{offset:X}, size 0x{size:X}); no se guardó nada.",
+        "app_partition": "Partición de aplicación: offset 0x{offset:X}, size 0x{size:X}",
+        "err_truncated": "error: La lectura se truncó ({got} / {total} bytes); no se guardó nada.",
+        "err_wrong_firmware": "error: Esta placa no parece llevar el firmware bedROP ({version}): {problems}. Puede llevar otro firmware (p. ej. NX2). Extracción rechazada; no se guardó nada.",
+        "saved": "Firmware guardado: {destination} ({size} bytes), área NVS borrada. El botón \"Grabar firmware\" ya puede escribirlo en otras placas.",
+    },
+    "pt": {
+        "err_bundled_esptool": "error: Não foi possível executar o esptool incluído. Extraia novamente o zip de distribuição.",
+        "installing_esptool": "esptool não encontrado; instalando com pip…",
+        "esptool_installed": "esptool instalado.",
+        "err_start_esptool": "error: Não foi possível iniciar o esptool: {exc}",
+        "err_no_port": "error: Nenhuma porta ESP32 selecionada.",
+        "err_no_binary": "error: Binário de firmware não encontrado: coloque {name} (imagem combinada) em {directory}. Consulte firmware/bin/README.md.",
+        "flashing": "Gravando o firmware… (se falhar, tente novamente segurando BOOT)",
+        "flash_done": "Gravação do firmware concluída.",
+        "err_flash_failed": "error: A gravação falhou (exit {code}). Conecte segurando BOOT e tente novamente.",
+        "reading": "Lendo o firmware da placa… (a placa será reiniciada; se falhar, tente novamente segurando BOOT)",
+        "err_read_failed": "error: A leitura falhou (exit {code}). Conecte segurando BOOT e tente novamente.",
+        "err_partition_table": "error: Não foi possível ler a tabela de partições ({exc}). Esta placa pode não ter o firmware bedROP ({version}); nada foi salvo.",
+        "err_app_partition": "error: Partição de aplicativo implausível (offset 0x{offset:X}, size 0x{size:X}); nada foi salvo.",
+        "app_partition": "Partição de aplicativo: offset 0x{offset:X}, size 0x{size:X}",
+        "err_truncated": "error: A leitura foi truncada ({got} / {total} bytes); nada foi salvo.",
+        "err_wrong_firmware": "error: Esta placa não parece ter o firmware bedROP ({version}): {problems}. Pode ter outro firmware (ex.: NX2). Extração recusada; nada foi salvo.",
+        "saved": "Firmware salvo: {destination} ({size} bytes), área NVS apagada. O botão \"Gravar firmware\" já pode escrevê-lo em outras placas.",
+    },
+}
+
+
+def _msg(lang, key: str, **kwargs) -> str:
+    # lang may be a code or a zero-arg callable returning one,
+    # so GUI log lines follow language switches mid-operation.
+    code = lang() if callable(lang) else lang
+    return localized(_MESSAGES, code, key, **kwargs)
+
+
+BOARD_ESP32S3 = "esp32s3"
+BOARD_ESP32S2 = "esp32s2"
+BOARDS = (BOARD_ESP32S3, BOARD_ESP32S2)
+DEFAULT_BOARD = BOARD_ESP32S3
+
+
+@dataclass(frozen=True)
+class Board:
+    """A supported board: esptool chip, merged image, flash params."""
+
+    board_id: str
+    chip: str
+    merged_image_name: str
+    # Extra write_flash params; empty = image header defaults
+    # (the S2 Mini merged image is written as-is, matching the
+    # verified S2 port's esptool command).
+    flash_params: tuple = ()
+
+
+_BOARD_SPECS = {
+    BOARD_ESP32S3: Board(
+        BOARD_ESP32S3, "esp32s3", MERGED_IMAGE_NAME,
+        ("--flash_mode", "dio", "--flash_freq", "80m",
+         "--flash_size", "16MB")),
+    BOARD_ESP32S2: Board(
+        BOARD_ESP32S2, "esp32s2", MERGED_IMAGE_NAME_S2, ()),
+}
+
+
+def board_spec(board: str | None = None) -> Board:
+    """Board spec for a board id (unknown/None -> ESP32-S3)."""
+    return _BOARD_SPECS.get(board or DEFAULT_BOARD,
+                            _BOARD_SPECS[DEFAULT_BOARD])
 
 # (filename, flash offset) for the ESP-IDF build trio on ESP32-S3.
 TRIO_IMAGES = (
@@ -92,10 +219,17 @@ def _image_has_current_version(path: Path) -> bool:
         return False
 
 
-def _images_in(directory: Path) -> list[FlashImage]:
-    merged = directory / MERGED_IMAGE_NAME
+def _images_in(directory: Path,
+               board: str = DEFAULT_BOARD) -> list[FlashImage]:
+    spec = board_spec(board)
+    merged = directory / spec.merged_image_name
     if merged.is_file() and _image_has_current_version(merged):
         return [FlashImage(merged, 0x0)]
+    if spec.board_id != BOARD_ESP32S3:
+        # The generic trio filenames are the S3 build outputs; an
+        # S2 image must be the merged S2 image so the two boards'
+        # binaries can never be mixed up.
+        return []
     images: list[FlashImage] = []
     for name, offset in TRIO_IMAGES:
         path = directory / name
@@ -111,7 +245,8 @@ def _images_in(directory: Path) -> list[FlashImage]:
 
 
 def find_firmware_images(
-        bin_dir: Path | None = None) -> list[FlashImage]:
+        bin_dir: Path | None = None,
+        board: str = DEFAULT_BOARD) -> list[FlashImage]:
     """Return flash images ([] = none bundled yet).
 
     With no bin_dir, searches next to the exe, then the PyInstaller
@@ -122,7 +257,7 @@ def find_firmware_images(
     directories = [bin_dir] if bin_dir is not None \
         else firmware_bin_dirs()
     for directory in directories:
-        images = _images_in(directory)
+        images = _images_in(directory, board)
         if images:
             return images
     return []
@@ -147,16 +282,16 @@ def esptool_command_prefix(python: str | None = None) -> list[str]:
 
 
 def build_esptool_command(port: str, images: list[FlashImage],
-                          python: str | None = None) -> list[str]:
-    """esptool write_flash command for the selected port."""
+                          python: str | None = None,
+                          board: str = DEFAULT_BOARD) -> list[str]:
+    """esptool write_flash command for the selected port/board."""
+    spec = board_spec(board)
     cmd = esptool_command_prefix(python) + [
-        "--chip", "esp32s3",
+        "--chip", spec.chip,
         "--port", port.strip(),
         "--baud", "460800",
         "write_flash",
-        "--flash_mode", "dio",
-        "--flash_freq", "80m",
-        "--flash_size", "16MB",
+        *spec.flash_params,
     ]
     for image in images:
         cmd += [hex(image.offset), str(image.path)]
@@ -175,20 +310,17 @@ def esptool_available(python: str | None = None,
 
 
 def install_esptool(on_log, python: str | None = None,
-                    runner=subprocess.run) -> bool:
+                    runner=subprocess.run,
+                    lang: str = "ja") -> bool:
     """pip install esptool, streaming a short log. True on success.
 
     Exe form bundles esptool and has no pip; if it is somehow
     missing there, say so instead of trying to install.
     """
     if python is None and is_frozen():
-        on_log("error: 同梱esptoolを起動できませんでした。"
-               "配布zipを展開し直してください。 / "
-               "Could not run the bundled esptool. "
-               "Please re-extract the distribution zip.")
+        on_log(_msg(lang, "err_bundled_esptool"))
         return False
-    on_log("esptool が見つからないため pip でインストールします… / "
-           "esptool not found; installing it with pip…")
+    on_log(_msg(lang, "installing_esptool"))
     try:
         result = runner(
             [python or sys.executable, "-m", "pip", "install",
@@ -202,12 +334,13 @@ def install_esptool(on_log, python: str | None = None,
         on_log("error: pip install esptool failed."
                + (f"\n{tail[-500:]}" if tail else ""))
         return False
-    on_log("esptool をインストールしました。 / esptool installed.")
+    on_log(_msg(lang, "esptool_installed"))
     return True
 
 
 def _run_esptool_streaming(cmd: list[str], on_log,
-                           popen=subprocess.Popen) -> int | None:
+                           popen=subprocess.Popen,
+                           lang: str = "ja") -> int | None:
     """Run esptool, streaming output to on_log.
 
     Returns the exit code, or None if esptool could not be started
@@ -225,8 +358,7 @@ def _run_esptool_streaming(cmd: list[str], on_log,
                      stderr=subprocess.STDOUT, text=True,
                      encoding="utf-8", errors="replace", **kwargs)
     except Exception as exc:
-        on_log(f"error: esptool を起動できません: {exc} / "
-               f"Could not start esptool: {exc}")
+        on_log(_msg(lang, "err_start_esptool", exc=exc))
         return None
     assert proc.stdout is not None
     for line in proc.stdout:
@@ -240,52 +372,43 @@ def flash_firmware(port: str, on_log,
                    bin_dir: Path | None = None,
                    python: str | None = None,
                    popen=subprocess.Popen,
-                   runner=subprocess.run) -> bool:
+                   runner=subprocess.run,
+                   board: str = DEFAULT_BOARD,
+                   lang: str = "ja") -> bool:
     """Flash firmware/bin images to port. True on success.
 
-    All user-facing progress goes through on_log (bilingual lines;
-    the GUI adds its own localized framing around this).
+    All user-facing progress goes through on_log, localized to
+    lang (ja/en/es/pt); esptool's own output stays as-is.
     """
     if not port.strip():
-        on_log("error: ESP32ポートが未選択です。 / "
-               "No ESP32 port selected.")
+        on_log(_msg(lang, "err_no_port"))
         return False
-    images = find_firmware_images(bin_dir)
+    spec = board_spec(board)
+    images = find_firmware_images(bin_dir, spec.board_id)
     if not images:
         directory = bin_dir or firmware_bin_dir()
-        on_log(
-            "error: 書き込み用バイナリがありません: "
-            f"{directory} に {MERGED_IMAGE_NAME}（統合イメージ）を"
-            "置いてください。作り方は firmware/bin/README.md を"
-            "参照。 / No firmware binary found: place "
-            f"{MERGED_IMAGE_NAME} (merged image) in {directory}. "
-            "See firmware/bin/README.md.")
+        on_log(_msg(lang, "err_no_binary", directory=directory,
+                    name=spec.merged_image_name))
         return False
     if not esptool_available(python, runner=runner):
-        if not install_esptool(on_log, python, runner=runner):
+        if not install_esptool(on_log, python, runner=runner, lang=lang):
             return False
-    cmd = build_esptool_command(port, images, python)
-    on_log("ファームウェアを書き込んでいます… "
-           "（失敗する場合はBOOTボタンを押しながら再試行） / "
-           "Flashing firmware… (if it fails, retry while holding "
-           "BOOT)")
-    return_code = _run_esptool_streaming(cmd, on_log, popen=popen)
+    cmd = build_esptool_command(port, images, python,
+                                board=spec.board_id)
+    on_log(_msg(lang, "flashing"))
+    return_code = _run_esptool_streaming(cmd, on_log, popen=popen, lang=lang)
     if return_code is None:
         return False
     if return_code == 0:
-        on_log("ファームウェア書き込み完了。 / "
-               "Firmware flashing complete.")
+        on_log(_msg(lang, "flash_done"))
         return True
-    on_log(f"error: 書き込みに失敗しました (exit {return_code})。"
-           "BOOTボタンを押しながら接続し、もう一度試してください。"
-           f" / Flashing failed (exit {return_code}). Connect "
-           "while holding BOOT and try again.")
+    on_log(_msg(lang, "err_flash_failed", code=return_code))
     return False
 
 
 # --- Extraction: read a merged image back from a flashed board -----
 #
-# Layout on ESP32-S3 (ESP-IDF defaults): bootloader at 0x0, partition
+# Layout on ESP32-S3/S2 (ESP-IDF defaults): bootloader at 0x0, partition
 # table at 0x8000 (0x1000 bytes), then NVS / phy_init, then the app
 # partition (factory, normally 0x10000). Extraction reads the
 # partition table first to learn the app offset/size, then reads
@@ -371,10 +494,11 @@ def find_app_partition(
 
 def build_esptool_read_command(port: str, offset: int, size: int,
                                out_path: Path,
-                               python: str | None = None) -> list[str]:
+                               python: str | None = None,
+                               board: str = DEFAULT_BOARD) -> list[str]:
     """esptool read_flash command: read_flash <offset> <size> <file>."""
     return esptool_command_prefix(python) + [
-        "--chip", "esp32s3",
+        "--chip", board_spec(board).chip,
         "--port", port.strip(),
         "--baud", "460800",
         "read_flash",
@@ -419,7 +543,9 @@ def extract_firmware(port: str, on_log,
                      bin_dir: Path | None = None,
                      python: str | None = None,
                      popen=subprocess.Popen,
-                     runner=subprocess.run) -> bool:
+                     runner=subprocess.run,
+                     board: str = DEFAULT_BOARD,
+                     lang: str = "ja") -> bool:
     """Read firmware from an already-flashed board and save it as
     firmware/bin/<MERGED_IMAGE_NAME>. True on success.
 
@@ -428,17 +554,12 @@ def extract_firmware(port: str, on_log,
     saved image, so no board-specific config is cloned.
     """
     if not port.strip():
-        on_log("error: ESP32ポートが未選択です。 / "
-               "No ESP32 port selected.")
+        on_log(_msg(lang, "err_no_port"))
         return False
     if not esptool_available(python, runner=runner):
-        if not install_esptool(on_log, python, runner=runner):
+        if not install_esptool(on_log, python, runner=runner, lang=lang):
             return False
-    on_log("ボードからファームウェアを読み出しています… "
-           "（ボードはリセットされます。失敗する場合はBOOTボタン"
-           "を押しながら再試行） / Reading firmware from the "
-           "board… (the board will reset; if it fails, retry "
-           "while holding BOOT)")
+    on_log(_msg(lang, "reading"))
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
 
@@ -446,18 +567,14 @@ def extract_firmware(port: str, on_log,
                        name: str) -> bytes | None:
             out_path = tmp_dir / name
             cmd = build_esptool_read_command(
-                port, offset, size, out_path, python)
+                port, offset, size, out_path, python, board=board)
             return_code = _run_esptool_streaming(
-                cmd, on_log, popen=popen)
+                cmd, on_log, popen=popen, lang=lang)
             if return_code is None:
                 return None
             if return_code != 0 or not out_path.is_file():
-                on_log(
-                    f"error: 読み出しに失敗しました "
-                    f"(exit {return_code})。BOOTボタンを押しながら"
-                    "接続し、もう一度試してください。 / Reading "
-                    f"failed (exit {return_code}). Connect while "
-                    "holding BOOT and try again.")
+                on_log(_msg(lang, "err_read_failed",
+                            code=return_code))
                 return None
             return out_path.read_bytes()
 
@@ -469,65 +586,40 @@ def extract_firmware(port: str, on_log,
         try:
             app = find_app_partition(parse_partition_table(table))
         except ValueError as exc:
-            on_log(
-                "error: パーティションテーブルを読めませんでした"
-                f" ({exc})。このボードにはbedROPファームウェア"
-                f"（{FIRMWARE_VERSION}）が入っていない可能性が"
-                "あります。保存はしませんでした。 / Could not "
-                f"read the partition table ({exc}). This board "
-                "may not carry the bedROP firmware "
-                f"({FIRMWARE_VERSION}); nothing was saved.")
+            on_log(_msg(lang, "err_partition_table", exc=exc,
+                        version=FIRMWARE_VERSION))
             return False
         if (app.offset < SCRUB_START or app.size <= 0
                 or app.offset + app.size > MAX_FLASH_SIZE):
-            on_log(
-                "error: アプリパーティションの位置が不正です "
-                f"(offset 0x{app.offset:X}, size 0x{app.size:X})。"
-                "保存はしませんでした。 / Implausible app "
-                f"partition (offset 0x{app.offset:X}, size "
-                f"0x{app.size:X}); nothing was saved.")
+            on_log(_msg(lang, "err_app_partition",
+                        offset=app.offset, size=app.size))
             return False
-        on_log(f"アプリパーティション: offset 0x{app.offset:X}, "
-               f"size 0x{app.size:X} / App partition: offset "
-               f"0x{app.offset:X}, size 0x{app.size:X}")
+        on_log(_msg(lang, "app_partition", offset=app.offset,
+                    size=app.size))
         total = app.offset + app.size
         raw = read_flash(0x0, total, "flash-readback.bin")
         if raw is None:
             return False
         if len(raw) < total:
-            on_log(
-                f"error: 読み出しが途中で終わっています "
-                f"({len(raw)} / {total} bytes)。保存はしません"
-                f"でした。 / Readback was truncated ({len(raw)} / "
-                f"{total} bytes); nothing was saved.")
+            on_log(_msg(lang, "err_truncated", got=len(raw),
+                        total=total))
             return False
 
     image = scrub_and_trim(raw, app.offset)
     problems = validate_extracted_image(image, app.offset)
     if problems:
-        on_log(
-            "error: このボードにはbedROPファームウェア"
-            f"（{FIRMWARE_VERSION}）が入っていないようです"
-            f"（{'; '.join(problems)}）。別のファームウェア"
-            "（例: NX2）の可能性があります。保存はしません"
-            "でした。 / This board does not appear to carry the "
-            f"bedROP firmware ({FIRMWARE_VERSION}): "
-            f"{'; '.join(problems)}. It may carry different "
-            "firmware (e.g. NX2). Extraction refused; nothing "
-            "was saved.")
+        on_log(_msg(lang, "err_wrong_firmware",
+                    version=FIRMWARE_VERSION,
+                    problems="; ".join(problems)))
         return False
 
     directory = bin_dir or firmware_bin_dir()
     directory.mkdir(parents=True, exist_ok=True)
-    destination = directory / MERGED_IMAGE_NAME
-    staging = directory / (MERGED_IMAGE_NAME + ".tmp")
+    merged_name = board_spec(board).merged_image_name
+    destination = directory / merged_name
+    staging = directory / (merged_name + ".tmp")
     staging.write_bytes(image)
     os.replace(staging, destination)
-    on_log(f"ファームウェアを保存しました: {destination} "
-           f"({len(image)} bytes)。NVS領域は消去済みです。"
-           "これで「ファームを書き込む」ボタンで他のボードへ"
-           f"書き込めます。 / Saved firmware: {destination} "
-           f"({len(image)} bytes), NVS area scrubbed. The "
-           "\"Flash firmware\" button can now write it to other "
-           "boards.")
+    on_log(_msg(lang, "saved", destination=destination,
+                size=len(image)))
     return True

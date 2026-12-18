@@ -306,7 +306,6 @@ class ExtractFirmwareTest(unittest.TestCase):
         self.assertFalse(
             (self.bin_dir / flash.MERGED_IMAGE_NAME).exists())
         self.assertTrue(any("保存はしませんでした" in line
-                            and "refused" in line
                             for line in self.logs))
 
     def test_extract_refuses_garbage_partition_table(self):
@@ -362,3 +361,82 @@ class BundledFirmwareTest(unittest.TestCase):
             self.assertEqual(set(data[0x9000:0xF000]), {0xFF})
         else:
             self.assertEqual(images, [])
+
+
+class BoardSupportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.bin_dir = Path(self.tmp.name)
+
+    def _touch(self, name):
+        (self.bin_dir / name).write_bytes(
+            flash.FIRMWARE_VERSION.encode())
+
+    def test_s2_merged_image_found_only_for_s2(self):
+        self._touch(flash.MERGED_IMAGE_NAME_S2)
+        images = flash.find_firmware_images(
+            self.bin_dir, board="esp32s2")
+        self.assertEqual(len(images), 1)
+        self.assertEqual(images[0].path.name,
+                         flash.MERGED_IMAGE_NAME_S2)
+        # The S2 image is never offered for the S3 board.
+        self.assertEqual(
+            flash.find_firmware_images(self.bin_dir), [])
+
+    def test_s3_trio_not_offered_for_s2(self):
+        for name in ("bootloader.bin", "partition-table.bin",
+                     "bedrop_esp32_radio.bin"):
+            self._touch(name)
+        self.assertEqual(
+            flash.find_firmware_images(self.bin_dir,
+                                       board="esp32s2"), [])
+        self.assertEqual(
+            len(flash.find_firmware_images(self.bin_dir)), 3)
+
+    def test_s2_esptool_command(self):
+        images = [flash.FlashImage(
+            Path(flash.MERGED_IMAGE_NAME_S2), 0x0)]
+        cmd = flash.build_esptool_command(
+            "COM7", images, python="python", board="esp32s2")
+        self.assertEqual(cmd[:6], ["python", "-m", "esptool",
+                                   "--chip", "esp32s2", "--port"])
+        self.assertIn("write_flash", cmd)
+        self.assertNotIn("16MB", cmd)
+        self.assertEqual(
+            cmd[-2:], ["0x0", flash.MERGED_IMAGE_NAME_S2])
+
+    def test_unknown_board_falls_back_to_s3(self):
+        spec = flash.board_spec("bogus")
+        self.assertEqual(spec.board_id, "esp32s3")
+        self.assertEqual(flash.board_spec(None).chip, "esp32s3")
+        self.assertEqual(flash.board_spec("esp32s2").chip,
+                         "esp32s2")
+
+    def test_flash_s2_success_uses_s2_chip(self):
+        self._touch(flash.MERGED_IMAGE_NAME_S2)
+        calls = []
+
+        def fake_popen(cmd, **kwargs):
+            calls.append(cmd)
+            return _FakeProc(["Hash of data verified."], 0)
+
+        ok = flash.flash_firmware(
+            "COM7", lambda text: None, bin_dir=self.bin_dir,
+            popen=fake_popen,
+            runner=lambda *a, **k: _Result(0),
+            board="esp32s2")
+        self.assertTrue(ok)
+        self.assertIn("esp32s2", calls[0])
+        self.assertTrue(any(
+            flash.MERGED_IMAGE_NAME_S2 in part
+            for part in calls[0]))
+
+    def test_flash_s2_missing_binary_guidance(self):
+        logs = []
+        ok = flash.flash_firmware(
+            "COM7", logs.append, bin_dir=self.bin_dir,
+            board="esp32s2")
+        self.assertFalse(ok)
+        self.assertTrue(any(
+            flash.MERGED_IMAGE_NAME_S2 in line for line in logs))

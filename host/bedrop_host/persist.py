@@ -39,6 +39,8 @@ mutually exclusive radio modes.
 
 from __future__ import annotations
 
+from .logmsg import localized
+
 import ipaddress
 import json
 import socket
@@ -221,12 +223,207 @@ _MESSAGES = {
                                "\"Awaiting payload\", and the IP "
                                "address.",
     },
+    "es": {
+        "err_ip": "Introduce una dirección IP válida de la "
+                  "consola (p. ej. 192.168.1.10): la IP de la "
+                  "línea \"Awaiting payload at <IP>:9026\" de "
+                  "Minecraft.",
+        "err_dir_missing": "Selecciona la carpeta de "
+                           "bedropFS-kaihen (no se incluye; "
+                           "indica la carpeta que obtuviste). "
+                           "Obtenla de: " + UPSTREAM_URL,
+        "err_dir_not_found": "Carpeta de bedropFS-kaihen no "
+                             "encontrada: {path}",
+        "err_artifacts": "No hay artefactos dist/persist "
+                         "(manifest.json y {file}) en la carpeta "
+                         "seleccionada. Vuelve a obtener "
+                         "bedropFS-kaihen o comprueba la carpeta. "
+                         "Obtenlo de: " + UPSTREAM_URL,
+        "err_manifest": "dist/persist/manifest.json no se "
+                        "puede leer o su profile no es "
+                        "{profile}; los artefactos pueden no "
+                        "ser compatibles.",
+        "err_payload": "La carga está vacía, alcanza o supera "
+                       "el límite de 500.000 bytes del runner, "
+                       "o no es ASCII. Vuelve a obtener los "
+                       "artefactos.",
+        "sending": "Enviando la carga de {label} a "
+                   "{host}:{port} ({size} bytes). Asegúrate "
+                   "de que Minecraft muestra \"Awaiting "
+                   "payload\".",
+        "install_label": "instalación de persistencia",
+        "uninstall_label": "eliminación de persistencia",
+        "err_connect": "No se pudo conectar con el runner en "
+                       "{host}:{port}. Comprueba que Minecraft "
+                       "muestra \"Awaiting payload\", la "
+                       "dirección IP y que ambos están en la "
+                       "misma LAN ({detail}).",
+        "err_timeout": "El runner no terminó a tiempo. "
+                       "Comprueba la pantalla de Minecraft "
+                       "antes de reintentarlo.",
+        "err_no_marker": "Ningún marcador de finalización "
+                         "({marker}) llegó al PC. Comprueba la "
+                         "pantalla de Minecraft antes de "
+                         "reintentarlo.",
+        "err_failed_line": "La consola informó de un fallo: "
+                           "{line}",
+        "done_install": "Persistencia instalada. Cierra "
+                        "Minecraft normalmente, vuelve a abrirlo "
+                        "y pulsa Play: bedropfs + kaiHEN se "
+                        "ejecutan automáticamente. Tras "
+                        "\"=== HEN IS RUNNING ===\", cierra "
+                        "Minecraft normalmente y mantén R "
+                        "mientras abres un juego dos veces.",
+        "done_uninstall": "Persistencia eliminada. Cierra "
+                          "Minecraft normalmente y vuelve a "
+                          "abrirlo; se restaura el runner "
+                          "\"Awaiting payload\" original.",
+        "offline_ap_started": "AP sin conexión iniciado. En la "
+                              "Switch 2, únete al SSID Wi-Fi "
+                              "\"{ssid}\" (contraseña "
+                              "\"{password}\"). Este AP no "
+                              "tiene conexión a internet. Luego "
+                              "abre Minecraft, pulsa Play y "
+                              "comprueba la IP de la línea "
+                              "\"Awaiting payload\" (la IP "
+                              "asignada por DHCP se rellena "
+                              "automáticamente).",
+        "offline_ap_stopped": "AP sin conexión detenido.",
+        "offline_sta_ip": "La consola se unió al AP sin "
+                          "conexión (IP: {ip}); rellenada en el "
+                          "campo IP de la consola.",
+        "err_offline_port": "Selecciona el puerto serie del "
+                            "ESP32 (conector USB nativo).",
+        "err_offline_ap_not_running": "El AP sin conexión no "
+                                      "está en marcha. Pulsa "
+                                      "primero \"Iniciar AP sin "
+                                      "conexión\" y une la "
+                                      "consola al SSID "
+                                      "\"{ssid}\".",
+        "err_offline_fw_old": "El firmware del ESP32 es "
+                              "demasiado antiguo para el envío "
+                              "sin conexión. Vuelve a grabar el "
+                              "firmware nuevo (0.2.0-bedrop).",
+        "err_offline_status": "El ESP32 devolvió un error "
+                              "(status={status}). Comprueba el "
+                              "puerto y el firmware.",
+        "err_offline_no_response": "Sin respuesta del ESP32. "
+                                   "Comprueba el puerto "
+                                   "(conector USB nativo) y el "
+                                   "firmware (0.2.0-bedrop).",
+        "err_offline_connect": "No se pudo conectar con el "
+                               "runner en {host}:{port} a "
+                               "través del AP sin conexión. "
+                               "Comprueba que la consola se "
+                               "unió al SSID \"{ssid}\", que "
+                               "Minecraft muestra \"Awaiting "
+                               "payload\" y la dirección IP.",
+    },
+    "pt": {
+        "err_ip": "Insira um endereço IP válido do console "
+                  "(ex.: 192.168.1.10): o IP da linha "
+                  "\"Awaiting payload at <IP>:9026\" do "
+                  "Minecraft.",
+        "err_dir_missing": "Selecione a pasta do "
+                           "bedropFS-kaihen (não incluído; "
+                           "indique a pasta que você obteve). "
+                           "Obtenha em: " + UPSTREAM_URL,
+        "err_dir_not_found": "Pasta do bedropFS-kaihen não "
+                             "encontrada: {path}",
+        "err_artifacts": "Não há artefatos dist/persist "
+                         "(manifest.json e {file}) na pasta "
+                         "selecionada. Obtenha o "
+                         "bedropFS-kaihen novamente ou "
+                         "verifique a pasta. Obtenha em: "
+                         + UPSTREAM_URL,
+        "err_manifest": "dist/persist/manifest.json não pode "
+                        "ser lido ou seu profile não é "
+                        "{profile}; os artefatos podem não "
+                        "ser compatíveis.",
+        "err_payload": "O payload está vazio, atinge ou "
+                       "excede o limite de 500.000 bytes do "
+                       "runner, ou não é ASCII. Obtenha os "
+                       "artefatos novamente.",
+        "sending": "Enviando o payload de {label} para "
+                   "{host}:{port} ({size} bytes). Certifique-se "
+                   "de que o Minecraft mostra \"Awaiting "
+                   "payload\".",
+        "install_label": "instalação da persistência",
+        "uninstall_label": "remoção da persistência",
+        "err_connect": "Não foi possível conectar ao runner "
+                       "em {host}:{port}. Verifique se o "
+                       "Minecraft mostra \"Awaiting payload\", "
+                       "o endereço IP e se ambos estão na "
+                       "mesma LAN ({detail}).",
+        "err_timeout": "O runner não terminou a tempo. "
+                       "Verifique a tela do Minecraft antes "
+                       "de tentar novamente.",
+        "err_no_marker": "Nenhum marcador de conclusão "
+                         "({marker}) chegou ao PC. Verifique a "
+                         "tela do Minecraft antes de tentar "
+                         "novamente.",
+        "err_failed_line": "O console relatou uma falha: "
+                           "{line}",
+        "done_install": "Persistência instalada. Feche o "
+                        "Minecraft normalmente, abra novamente "
+                        "e pressione Play: bedropfs + kaiHEN "
+                        "agora executam automaticamente. Após "
+                        "\"=== HEN IS RUNNING ===\", feche o "
+                        "Minecraft normalmente e segure R ao "
+                        "abrir um jogo duas vezes.",
+        "done_uninstall": "Persistência removida. Feche o "
+                          "Minecraft normalmente e abra "
+                          "novamente; o runner \"Awaiting "
+                          "payload\" original é restaurado.",
+        "offline_ap_started": "AP offline iniciado. No "
+                              "Switch 2, conecte-se ao SSID "
+                              "Wi-Fi \"{ssid}\" (senha "
+                              "\"{password}\"). Este AP não "
+                              "tem conexão com a internet. "
+                              "Depois abra o Minecraft, "
+                              "pressione Play e verifique o IP "
+                              "da linha \"Awaiting payload\" "
+                              "(o IP atribuído por DHCP é "
+                              "preenchido automaticamente).",
+        "offline_ap_stopped": "AP offline parado.",
+        "offline_sta_ip": "O console conectou-se ao AP "
+                          "offline (IP: {ip}); preenchido no "
+                          "campo IP do console.",
+        "err_offline_port": "Selecione a porta serial do "
+                            "ESP32 (conector USB nativo).",
+        "err_offline_ap_not_running": "O AP offline não está "
+                                      "em execução. Pressione "
+                                      "primeiro \"Iniciar AP "
+                                      "offline\" e conecte o "
+                                      "console ao SSID "
+                                      "\"{ssid}\".",
+        "err_offline_fw_old": "O firmware do ESP32 é muito "
+                              "antigo para o envio offline. "
+                              "Grave novamente o firmware novo "
+                              "(0.2.0-bedrop).",
+        "err_offline_status": "O ESP32 retornou um erro "
+                              "(status={status}). Verifique a "
+                              "porta e o firmware.",
+        "err_offline_no_response": "Sem resposta do ESP32. "
+                                   "Verifique a porta "
+                                   "(conector USB nativo) e o "
+                                   "firmware (0.2.0-bedrop).",
+        "err_offline_connect": "Não foi possível conectar ao "
+                               "runner em {host}:{port} pelo "
+                               "AP offline. Verifique se o "
+                               "console conectou-se ao SSID "
+                               "\"{ssid}\", se o Minecraft "
+                               "mostra \"Awaiting payload\" e "
+                               "o endereço IP.",
+    },
 }
 
 
-def _msg(lang: str, key: str, **kwargs) -> str:
-    table = _MESSAGES.get(lang, _MESSAGES["ja"])
-    return table[key].format(**kwargs)
+def _msg(lang, key: str, **kwargs) -> str:
+    # lang may be a code or a zero-arg callable returning one,
+    # so GUI log lines follow language switches mid-operation.
+    code = lang() if callable(lang) else lang
+    return localized(_MESSAGES, code, key, **kwargs)
 
 
 class PersistError(Exception):

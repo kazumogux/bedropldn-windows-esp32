@@ -91,6 +91,13 @@ def writable_firmware_bin_dir() -> Path:
     return base / "firmware" / "bin"
 
 
+def app_dir() -> Path:
+    """Folder the app lives in: next to the exe when frozen,
+    the source-tree root otherwise. User-visible downloads that
+    the user must copy by hand (kaihen-sdcard/) land here."""
+    return exe_dir() or source_root()
+
+
 def app_data_dir() -> Path:
     """Per-user writable data folder for this tool."""
     local_app_data = os.environ.get("LOCALAPPDATA")

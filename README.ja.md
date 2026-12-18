@@ -1,33 +1,39 @@
 # bedropldn-windows-esp32
 
-[English](README.md) | 日本語
+[English](README.md) | 日本語 | [Español](README.es.md) | [Português](README.pt.md)
 
-Windows + ESP32-S3 版 bedROP LDN ホスト（試作中）。
+![Hosting](docs/screenshot-ja.png)
+
+![Guide](docs/screenshot-ja-guide.png)
+
+Windows + ESP32-S3 / ESP32-S2 Mini 版 bedROP LDN ホスト。
 
 Linux + injection 対応 Wi-Fi アダプタを必要とする bedROPldn の方式を、
-ESP32-S3（LDN AP + UDP 中継）と Windows アプリ（BDS 管理 + 中継 + GUI）
+ESP32-S3 または ESP32-S2 Mini（LOLIN S2 Mini。LDN AP + UDP 中継）と
+Windows アプリ（BDS 管理 + 中継 + GUI）
 で置き換えることを目指す。改造済み Switch 1 なしで、Switch 2
 （Minecraft v26.62）へ bedROP を配るためのツール。
 
-![GUI](docs/screenshot-ja.png)
-
 ## 現在の状態
 
-Windows 側ホスト CLI / GUI、ESP32 ファームウェア試作、ホスト側
+Windows 側ホスト CLI / GUI、ESP32 ファームウェア、ホスト側
 LDN セッション層、秘密素材の取得まで実装済み。実機では
 オンライン経験のある FW 23.6.0 機（多言語版、Minecraft 26.62）で、
 ホスティング開始→ワールド表示→参加→パック 7.4MB
 ダウンロード→インストール完了まで確認済み
-（パイプライン検証済み）。対象機（FW 23.0.1 以下）での
-参加〜パック配信の完走は未確認で、本体にキャッシュ済みの
-フレンドが前提になる。
+（パイプライン検証済み）。対象機（FW 23.0.1、Minecraft 26.62、
+キャッシュ済みフレンドあり）での完走は、Alberto Antonio
+MariscalさんがESP32-S2 Miniで確認済み（参加12/12、常駐化＋
+kaiHEN＋hbmenu）。作者の本体では完走テストができておらず
+（23.0.1以下機にフレンドキャッシュがない）、ESP32オフライン
+常駐化送信は実機未確認。
 
 実機で判明した注意点: 成功した本体は多言語版で、Minecraft の
 表示言語が日本語だと、インストール後に
 「リソースパックの読み込みに失敗しました」となり、
 Payload runner パックが読み込めない。英語表示だと読み込める。
-preリリースでは表示言語を英語にできる多言語版のみ対応で、日本国内版は
-未対応。正式リリースでは対応手順を記載予定（表示言語を英語にできないため）。
+多言語版は表示言語を英語にすること。日本国内版など日本語表示の
+まま使う場合は、アプリの日本語ガイド2章のtexts追加手順を行うこと。
 パック自体は同梱しない。パックを消すとき、Minecraftの
 設定に入るとエラーで落ちる場合がある。その場合は本体の
 設定→データ管理→セーブデータの管理からMinecraftの
@@ -63,13 +69,9 @@ preリリースでは表示言語を英語にできる多言語版のみ対応�
   キャッシュして ast 解析する。protocol 3 では master_key_12 を
   使う（参照実装に合わせた。FW 23.6.0 機の実機参加で確認済み）。
 
-未実装・残る壁:
-- 実機未確認: 対象機（FW 23.0.1 以下、キャッシュ済みフレンド有り）
-  での参加〜パック配信の完走
-- exe配布形（下記）は構成・手順まで整備済みだが、Windows実機での
-  exeビルド・ダブルクリック起動・実書き込みは未確認
-  （開発環境はLinuxのため。Linux版PyInstallerビルドで
-  spec・同梱esptool・自己診断までは確認済み）
+未検証:
+- ESP32オフライン常駐化送信の実機確認
+- 作者の本体での完走（23.0.1以下機にフレンドキャッシュがない）
 
 ## 前提（利用者側で用意するもの）
 
@@ -87,14 +89,14 @@ preリリースでは表示言語を英語にできる多言語版のみ対応�
   26.62 より下の場合は、Switch 1 との公式ローカルバージョン合わせで
   上げること（Switch 1 なしで上げる方法は現時点で確立していない）。
   オンライン更新は最新版へ行き過ぎて戻せないため使わないこと。
-- preリリースでは表示言語を**英語**にできる多言語版のみ対応。日本国内版は
-  **未対応**で、正式リリースでは対応手順を記載予定（表示言語を英語にできず、日本語表示だと
+- 多言語版は参加前に表示言語を**英語**にすること。日本国内版など
+  日本語表示のまま使う場合は、アプリの日本語ガイド2章のtexts
+  追加手順をファイル取得後・ホスティング前に行うこと（行わないと
   Payload runner パックが読み込めず「リソースパックの読み込みに
-  失敗しました」になる）。参加前に表示言語を英語にすること。パックを消したい場合は
-  Minecraftの設定に入るとエラーで落ちる場合がある。
-  その場合は本体の設定→データ管理→セーブデータの管理から
-  Minecraftのセーブデータを削除する
-  （ワールドも消えるので注意）。
+  失敗しました」になる）。パックを消すとき、Minecraftの設定に入ると
+  エラーで落ちる場合がある。その場合は本体の設定→
+  データ管理→セーブデータの管理からMinecraftの
+  セーブデータを削除する（ワールドも消えるので注意）。
 - Switch 1 の `prod.keys`（自分の本体から用意する。同梱しない。
   本ツールはパス指定のみで、中身をログに出さない）
 - `ldn` パッケージ（固定 LDN 定数を実行時にここから読む。
@@ -103,22 +105,26 @@ preリリースでは表示言語を英語にできる多言語版のみ対応�
 - フレンドの NSA ID（16 桁 hex。本体にキャッシュ済みのフレンドが
   最低 1 人必要。取得は nxapi 等で自分で行う。本ツールは
   Nintendo Account 認証を代行しない）
-- ワールド + リソースパック（bedROP / bedROPldn のリリースから
-  自分で取得する。同梱しない）
+- ワールド + リソースパック、bedropFS-kaihen、kaiHENの
+  SDカード用ファイル（いずれも同梱しない。GUIの「必要な
+  ファイルを取得」ボタンで公式GitHubから3点まとめて取得するか、
+  自分で取得する）。kaiHENはexeと同じフォルダの
+  `kaihen-sdcard` フォルダへ取得されるので、その中身を
+  SDカードのルートへコピーすること。
 
-パック導入で入口を温存し、その先のFS権限昇格・kaiHEN起動・
-常駐化はkayvzXDさんのbedropFS-kaihenが担います。
-下の「常駐化（bedropFS-kaihen）」を参照してください。
+パック導入の先の常駐化＋kaiHEN起動は、下記の
+bedropFS-kaihen連携で扱う。
 
 ## 配布形（exe）
 
-配布は exe 形を想定する: `bedrop-ldn-host-windows.zip` を展開し、
-`bedrop-ldn-host.exe` をダブルクリックするだけ（Python不要。pyserial / esptool / ファームバイナリ同梱）。
+配布は exe 形を想定する: `bedropldn-windows-esp32.zip` を展開し、
+`bedrop-ldn-host.exe` をダブルクリックするだけ（Python不要。
+pyserial / esptool / ファームバイナリ同梱）。
 ファームバイナリは exe の隣の `firmware/bin/` と exe 内蔵
-（`sys._MEIPASS`）の両方から探し、BDS と `ldn` キャッシュはユーザーフォルダ
+（`sys._MEIPASS`）の両方から探す。BDS と `ldn` キャッシュはユーザーフォルダ
 （`%LOCALAPPDATA%\bedropldn-windows-esp32\`）に置かれる。
 同梱しないもの: `ldn` パッケージ／固定LDN定数（初回にPyPIから
-取得）、prod.keys、ワールド/パック、BDS。
+取得）、prod.keys、ワールド/パック、bedropFS-kaihen、kaiHEN、BDS。
 
 ### bedrop-esptool-helper.exe について（消さないでください）
 
@@ -149,8 +155,8 @@ GUI の後ろにコンソール窓が常時出てしまい、後者は esptool �
 packaging\build-exe.bat
 ```
 
-`dist\bedrop-ldn-host\bedrop-ldn-host.exe` と
-`dist\bedrop-ldn-host-windows.zip` ができる
+`dist\bedropldn-windows-esp32\bedrop-ldn-host.exe` と
+`dist\bedropldn-windows-esp32.zip` ができる
 （構成は `packaging/bedrop-ldn-host.spec`、依存は
 `packaging/requirements-build.txt`）。
 GitHub Actions（`.github/workflows/build-exe.yml`）では
@@ -168,24 +174,37 @@ artifact 化する。`v*` タグでは GitHub Release にも添付する。
    Python 3.12以上が必要で、依存関係は自動で入る）。
    exe版では `bedrop-esptool-helper.exe` を同じフォルダに
    置いたままにすること（消すとファーム書き込みができない）。
-2. ESP32-S3をネイティブUSB側のソケットに接続する
-   （UART側ではない）。ポートは自動検出され、違う場合は
-   「再検出」か手動選択。
-3. 「ファームを書き込む」を押す（同梱バイナリ
-   0.2.0-bedrop。失敗時はBOOTを押しながら再試行）。
-4. prod.keys、ワールドフォルダ（bedROPldnのsave）、
+   ホスティングタブは「前提条件→必要なファイルを取得→設定→
+   常駐化→ホスティング操作→ログ」の順になっている。
+2. 「必要なファイルを取得」を押すと、公式GitHubから
+   bedROPldnのsaveフォルダとbedropFS-kaihenを
+   ユーザーフォルダへ取得し、ワールドフォルダと
+   bedropFS-kaihenフォルダへ自動反映される。あわせて公式
+   kaiHEN 20261201.1のSDカード用ファイル（SHA-256検証付き）が
+   exeと同じフォルダの `kaihen-sdcard` フォルダへ取得される
+   ので、その中身をSDカードのルートへコピーすること。
+3. ボードを接続する（ESP32-S3はネイティブUSB側のソケット、
+   UART側ではない。ESP32-S2 MiniはUSB-C）。ポートは自動検出
+   され、違う場合は「再検出」か手動選択。「ボード」で実物
+   （ESP32-S3 / ESP32-S2 Mini）を選び、「ファームを書き込む」
+   を押す（選択したボード用の同梱バイナリ 0.2.0-bedrop。
+   失敗時はBOOTを押しながら再試行）。その後prod.keys、
    フレンドのNSA ID、チャンネルを設定し、
    「ホスティング開始」を押す。
-5. Minecraftの表示言語を英語にしてから、
-   Switch 2のMinecraftでLocal Wirelessを開き、表示された
-   ワールドに参加し、パックを受け取ったらワールドを抜ける。
-   終了はGUIの「停止」。（日本語表示だとPayload
-   runnerパックが読み込めない。パックを消すとき設定に
-   入るとエラーで落ちる場合がある。その場合は本体の
-   設定→データ管理→セーブデータの管理からMinecraftの
-   セーブデータを削除する。ワールドも消えるので注意。）
+4. Minecraftの表示言語を英語にしてから、Switch 2のMinecraftで
+   Local Wirelessを開き、表示されたワールドに参加し、パックを
+   受け取ったらワールドを抜ける。終了はGUIの「停止」。
+   （日本語表示だとPayload runnerパックが読み込めない。
+   パックを消すとき設定に入るとエラーで落ちる
+   場合がある。その場合は本体の設定→データ管理→
+   セーブデータの管理からMinecraftのセーブデータを
+   削除する。ワールドも消えるので注意。）
+5. 常駐化＋kaiHENは、パック導入後に常駐化セクションを使う
+   （下記参照）。SDカードには `kaihen-sdcard` からコピーした
+   kaiHENファイルが必要。
 
-GUIは日本語／英語切り替え、「ホスティング」／「手順ガイド」
+GUIは日本語／英語／スペイン語／ポルトガル語切り替え
+（ログも選択言語に従う）、「ホスティング」／「手順ガイド」
 タブ付き。手順ガイド内のURL・参照先はクリックで開き、
 コマンド例には入力値（ポート・パス・チャンネル・NSA ID）が
 反映される。NSA IDがコマンド例に表示されるため、画面共有・
@@ -223,7 +242,7 @@ python -m bedrop_host --nsa-id <16桁hex> --prod-keys <パス> ^
 前提不足のエラーには対処法が付く。prod.keysの中身や鍵素材は
 ログに出ない。終了はCtrl+C。
 
-テスト（202 件）:
+テスト（236 件）:
 
 ```
 PYTHONPATH=host python -m unittest discover -s tests -v
@@ -231,7 +250,7 @@ PYTHONPATH=host python -m unittest discover -s tests -v
 
 ESP32ファームウェアは同梱済み
 （firmware/bin/bedrop-firmware-0.2.0-bedrop.bin 統合イメージ＋
-元の3点）で、GUIの「ファームを書き込む」ボタンで書ける
+元の3点）で、GUIの「ファームを書き込む」ボタンで書ける。
 開発者向けの再生成手順は
 firmware/bin/README.md、ビルド手順・未検証事項は
 firmware/README.md参照。
@@ -241,8 +260,10 @@ firmware/README.md参照。
 パック導入の先、FS権限昇格・kaiHEN起動・常駐化（一度入れれば
 次回からはPlayだけでkaiHENまで進み、PC／ESP32不要）は
 kayvzXDさんのbedropFS-kaihenが担います。このツールは同梱しません。
-https://github.com/kayvzXD/bedropFS-kaihen から自分で取得し、
-GUIの常駐化セクションでそのフォルダを指定してください。
+GUIの「必要なファイルを取得」ボタンで公式リポジトリ
+https://github.com/kayvzXD/bedropFS-kaihen から取得する
+（フォルダ欄へ自動反映）か、自分で取得してGUIの常駐化
+セクションでそのフォルダを指定してください。
 GUIはビルド済み`dist/persist/`成果物を検証し、Minecraftが
 「Awaiting payload」表示の間にインストール／解除ペイロードを
 runner（TCP 9026）へ送ります。ブリックリスク確認ダイアログは
@@ -264,9 +285,11 @@ https://github.com/kayvzXD/bedropFS-kaihen/blob/main/BRICK_RISKS.md
 を読んでください。対象はFW 23.0.1以下＋Minecraft 26.62ちょうど、
 キャッシュ済みフレンドとSDカード内のkaiHENファイルが前提です。
 
-未検証: かずまの本体では完走テストができていません
-（23.0.1以下機にフレンドキャッシュがなく、フレンドキャッシュの
-ある機は23.6.0で対象外）。
+対象機（FW 23.0.1）での完走はAlberto Antonio Mariscalさんが
+確認済みです（参加12/12、常駐化＋kaiHEN＋hbmenu）。
+未検証: かずまの本体での完走（23.0.1以下機にフレンド
+キャッシュがなく、フレンドキャッシュのある機は23.6.0で
+対象外）と、ESP32オフライン送信。
 
 ## クレジット
 
@@ -283,13 +306,20 @@ https://github.com/kayvzXD/bedropFS-kaihen/blob/main/BRICK_RISKS.md
 - kayvzXD — bedropFS-kaihen（FS＋kaiHEN移植・常駐化。
   上流クレジットは同リポジトリのREADME参照）
   https://github.com/kayvzXD/bedropFS-kaihen
+- Alberto Antonio Mariscal — ESP32-S2 Mini移植（TinyUSB CDC
+  通信とS2向け設定。実機検証済み）
+  https://github.com/amariscalc/bedropldn-windows-esp32
+- ouncebrew — kaiHEN（公式リリース。SDカード用ファイルは
+  ボタン押下時に取得し、同梱しない）
+  https://github.com/ouncebrew/kaihen
 
 本ツールのコードは、advertiseData の形式と定数を参考に独立に
 書かれたもので、bedROP / bedROPldn のコードはコピーしていない。
 
-## ライセンス方針
+## ライセンス
 
-GPL-3.0 で公開する方針（bedROPldn が GPL-3.0 であることに合わせる）。
-LICENSE ファイル全文の同梱は公開準備時に行う。
-prod.keys・Nintendoのファームウェア・ゲームダンプ・ワールド/パックは
+GPL-3.0（bedROPldn が GPL-3.0 であることに合わせる）。
+同梱の LICENSE ファイルを参照。
+prod.keys・Nintendoのファームウェア・ゲームダンプ・
+ワールド/パック・bedropFS-kaihen・kaiHENは
 いかなる形でも同梱・再配布しない。

@@ -50,6 +50,35 @@ class SerialTransportReadTest(unittest.TestCase):
         self.assertEqual(transport.read(0.2), b"hello")
         self.assertEqual(transport._serial.read_sizes, [1, 4])
 
+    def test_open_sends_cobs_delimiter_flush(self):
+        # Opening the port sends a bare 0x00 so the firmware COBS
+        # decoder drops stale bytes (S2 Mini port fix).
+        import sys
+        import types
+        written = []
+
+        class FakeSerial:
+            def __init__(self, port, baudrate, timeout=None):
+                self.timeout = timeout
+
+            def write(self, data):
+                written.append(data)
+
+            def flush(self):
+                written.append(b"flush")
+
+        fake_module = types.SimpleNamespace(Serial=FakeSerial)
+        old = sys.modules.get("serial")
+        sys.modules["serial"] = fake_module
+        try:
+            esp_link.SerialTransport("COM7")
+        finally:
+            if old is None:
+                del sys.modules["serial"]
+            else:
+                sys.modules["serial"] = old
+        self.assertEqual(written, [b"\x00", b"flush"])
+
 
 class FakeTransport:
     """Loopback transport: records writes, lets tests inject reads.

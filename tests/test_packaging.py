@@ -394,7 +394,7 @@ class PackagingFilesTest(unittest.TestCase):
     def test_build_bat_and_workflow(self):
         bat = self._read("packaging", "build-exe.bat")
         self.assertIn("PyInstaller", bat)
-        self.assertIn("bedrop-ldn-host-windows.zip", bat)
+        self.assertIn("bedropldn-windows-esp32.zip", bat)
         # Smoke tests must wait for the windowed exe to exit, or it
         # locks its own file during zipping (real-device failure).
         self.assertIn('start "" /wait', bat)
@@ -413,15 +413,44 @@ class PackagingFilesTest(unittest.TestCase):
         self.assertIn("windows-latest", workflow)
         self.assertIn("bedrop-ldn-host.spec", workflow)
         self.assertIn("--self-test", workflow)
-        self.assertIn("bedrop-ldn-host-windows.zip", workflow)
+        self.assertIn("bedropldn-windows-esp32.zip", workflow)
+        # Both boards' firmware is built in CI and bundled; the
+        # S2 image comes from this repo's build, not the fork.
+        self.assertIn("esp32s3", workflow)
+        self.assertIn("esp32s2", workflow)
+        self.assertIn("bedrop-firmware-0.2.0-bedrop.bin", workflow)
+        self.assertIn("bedrop-firmware-s2-0.2.0-bedrop.bin",
+                      workflow)
+        self.assertIn("merge-multiple: true", workflow)
+        # esptool version in the windowed exe exits nonzero; the
+        # smoke test must not fail on that stale exit code.
+        self.assertIn("$global:LASTEXITCODE = 0", workflow)
 
 
     def test_readmes_split_en_ja_with_helper_note(self):
         en = self._read("README.md")
         ja = self._read("README.ja.md")
+        es = self._read("README.es.md")
+        pt = self._read("README.pt.md")
         # Cross-links at the top of each file.
-        self.assertIn("[日本語](README.ja.md)", en)
-        self.assertIn("[English](README.md)", ja)
+        for readme, own in ((en, "English"), (ja, "日本語"),
+                            (es, "Español"), (pt, "Português")):
+            self.assertIn(own, readme[:300])
+            links = [link for link in
+                     ("README.md", "README.ja.md",
+                      "README.es.md", "README.pt.md")
+                     if link in readme[:300]]
+            self.assertEqual(len(links), 3, readme[:300])
+            for banned in ("prototype", "試作", "pre-release",
+                           "preリリース", "not fetched",
+                           "取得対象外", "ja_JP",
+                           "languages.json"):
+                self.assertNotIn(banned, readme)
+            for needle in ("kaihen-sdcard", "ouncebrew",
+                           "Alberto Antonio Mariscal",
+                           "bedrop-esptool-helper.exe",
+                           "https://github.com/ouncebrew/kaihen"):
+                self.assertIn(needle, readme)
         # Helper exe necessity stated in both languages.
         self.assertIn("bedrop-esptool-helper.exe", en)
         self.assertIn("do not delete", en)
@@ -430,33 +459,64 @@ class PackagingFilesTest(unittest.TestCase):
         self.assertIn("消さないでください", ja)
         self.assertIn("消すと書き込みができない", ja)
         # Distribution-form facts kept in both.
-        for needle in ("display language to **English**",
-                       "only the multi-language model",
-                       "Japanese domestic model is",
-                       "**not supported in this pre-release**",
-                       "Japanese display language",
+        for needle in ("display language",
+                       "multi-language model",
+                       "Japanese domestic model",
+                       "texts procedure",
                        "Data Management -> Manage Save Data",
                        "worlds will also be deleted",
                        "bedrop-ldn-host.exe"):
             self.assertIn(needle, en)
-        for needle in ("texts", "ja_JP", "languages.json"):
+        for needle in ("ja_JP", "languages.json"):
             self.assertNotIn(needle, en)
         for needle in ("表示言語を**英語**",
-                       "多言語版のみ", "日本国内版は",
-                       "**未対応**",
+                       "日本国内版", "texts",
                        "データ管理→セーブデータの管理",
                        "ワールドも消える", "bedrop-ldn-host.exe"):
             self.assertIn(needle, ja)
-        for needle in ("texts", "ja_JP", "languages.json"):
+        for needle in ("ja_JP", "languages.json"):
             self.assertNotIn(needle, ja)
-        # Both READMEs ship in the exe distribution.
+        # All four READMEs ship in the exe distribution.
         spec = self._read("packaging", "bedrop-ldn-host.spec")
-        self.assertIn('"README.ja.md"', spec)
         bat = self._read("packaging", "build-exe.bat")
-        self.assertIn("README.ja.md", bat)
         workflow = self._read(".github", "workflows",
                               "build-exe.yml")
-        self.assertIn("README.ja.md", workflow)
+        for name in ("README.md", "README.ja.md", "README.es.md",
+                     "README.pt.md"):
+            self.assertIn(f'"{name}"', spec)
+            self.assertIn(name, bat)
+            self.assertIn(name, workflow)
+
+    def test_s2_support_files_and_license(self):
+        # GPL-3.0 LICENSE ships with the repo and the exe bundle.
+        license_text = self._read("LICENSE")
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", license_text)
+        self.assertIn("Version 3", license_text)
+        spec = self._read("packaging", "bedrop-ldn-host.spec")
+        self.assertIn('"LICENSE"', spec)
+        # Firmware is conditional per target; S3 path unchanged.
+        usb = self._read("firmware", "main", "usb_link.c")
+        self.assertIn("CONFIG_IDF_TARGET_ESP32S2", usb)
+        self.assertIn("tinyusb_cdcacm_write_queue", usb)
+        self.assertIn("usb_serial_jtag_write_bytes", usb)
+        self.assertIn("Alberto Antonio Mariscal", usb)
+        cmake = self._read("firmware", "main", "CMakeLists.txt")
+        self.assertIn("esp_tinyusb", cmake)
+        self.assertIn("esp_driver_usb_serial_jtag", cmake)
+        s3 = self._read("firmware", "sdkconfig.defaults.esp32s3")
+        self.assertIn('CONFIG_IDF_TARGET="esp32s3"', s3)
+        self.assertIn("CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y", s3)
+        s2 = self._read("firmware", "sdkconfig.defaults.esp32s2")
+        self.assertIn('CONFIG_IDF_TARGET="esp32s2"', s2)
+        self.assertIn("CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y", s2)
+        self.assertIn("CONFIG_TINYUSB_CDC_ENABLED=y", s2)
+        for name in ("README.md", "README.ja.md",
+                     "README.es.md", "README.pt.md"):
+            readme = self._read(name)
+            self.assertIn("Alberto Antonio Mariscal", readme)
+            self.assertIn("ESP32-S2 Mini", readme)
+            self.assertIn("GPL-3.0", readme)
+
 
 if __name__ == "__main__":
     unittest.main()

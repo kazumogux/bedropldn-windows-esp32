@@ -1,0 +1,9 @@
+dependencies:
+  idf:
+    version: ">=6.1"
+  # TinyUSB is only needed for the ESP32-S2 Mini build; the
+  # ESP32-S3 build uses the USB Serial/JTAG driver instead.
+  espressif/esp_tinyusb:
+    version: "^1.7.0"
+    rules:
+      - if: "target == esp32s2"

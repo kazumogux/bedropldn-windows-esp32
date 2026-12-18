@@ -14,6 +14,17 @@
 #include "freertos/task.h"
 #include "usb_link.h"
 
+#include "sdkconfig.h"
+
+// Task core pinning: ESP32-S3 keeps the radio/key tasks on core 1
+// (unchanged); the single-core ESP32-S2 Mini uses no affinity
+// (S2 Mini port by Alberto Antonio Mariscal).
+#if CONFIG_IDF_TARGET_ESP32S2
+#define KEY_TASK_CORE tskNO_AFFINITY
+#else
+#define KEY_TASK_CORE 1
+#endif
+
 // Internal ESP-IDF driver entry points, declared in ESP-IDF's own
 // components/wpa_supplicant/esp_supplicant/src/esp_wifi_driver.h
 // (Apache-2.0). Declared here directly to avoid depending on
@@ -81,7 +92,7 @@ esp_err_t static_key_set_data_key(const uint8_t key[STATIC_KEY_LEN])
     // report the result via EVT_LOG.
     usb_link_log("set_data_key: spawning group key task");
     BaseType_t ok = xTaskCreatePinnedToCore(group_key_task, "grp_key",
-                                            4096, NULL, 5, NULL, 1);
+                                            4096, NULL, 5, NULL, KEY_TASK_CORE);
     return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
@@ -218,7 +229,7 @@ esp_err_t static_key_install_pairwise_async(const uint8_t mac[6])
         s_key_queue = xQueueCreate(KEY_QUEUE_LEN, 6);
         if (s_key_mutex == NULL || s_key_queue == NULL ||
             xTaskCreatePinnedToCore(key_worker_task, "key_inst", 4096,
-                                    NULL, 6, NULL, 1) != pdPASS) {
+                                    NULL, 6, NULL, KEY_TASK_CORE) != pdPASS) {
             return ESP_ERR_NO_MEM;
         }
     }

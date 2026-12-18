@@ -1,4 +1,4 @@
-"""ESP32-S3 link: USB CDC framing + control + UDP datagram relay.
+"""ESP32-S3 / ESP32-S2 Mini link: USB CDC framing + control + UDP datagram relay.
 
 Wire protocol shared with firmware/main/proto.h (based on kazuma's
 NX2 firmware protocol): COBS( [type:u8][seq:u8][payload][crc32 LE] )
@@ -148,6 +148,13 @@ class SerialTransport:
         import serial  # pyserial, Windows host dependency
 
         self._serial = serial.Serial(port, baudrate, timeout=0.1)
+        # Flush any stale bytes the firmware may have accumulated
+        # before the port was opened (e.g. from DTR/RTS toggling):
+        # a bare 0x00 delimiter makes the firmware's COBS decoder
+        # drop the garbage. (From Alberto Antonio Mariscal's
+        # ESP32-S2 Mini port; harmless on ESP32-S3.)
+        self._serial.write(b"\x00")
+        self._serial.flush()
 
     def write(self, data: bytes) -> None:
         self._serial.write(data)

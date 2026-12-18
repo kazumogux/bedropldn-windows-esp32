@@ -42,9 +42,9 @@ def _self_test() -> int:
         import esptool  # noqa: F401  (bundled)
     except ImportError:
         return 1
-    from .flash import find_firmware_images
+    from .flash import BOARDS, find_firmware_images
 
-    return 0 if find_firmware_images() else 2
+    return 0 if any(find_firmware_images(board=b) for b in BOARDS) else 2
 
 
 def main(argv: list[str] | None = None) -> int:

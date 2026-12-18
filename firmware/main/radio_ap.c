@@ -23,6 +23,18 @@
 #include "proto.h"
 #include "static_key.h"
 #include "usb_link.h"
+#include "lwip/sockets.h"
+
+#include "sdkconfig.h"
+
+// Task core pinning: ESP32-S3 keeps the radio/key tasks on core 1
+// (unchanged); the single-core ESP32-S2 Mini uses no affinity
+// (S2 Mini port by Alberto Antonio Mariscal).
+#if CONFIG_IDF_TARGET_ESP32S2
+#define RADIO_TASK_CORE tskNO_AFFINITY
+#else
+#define RADIO_TASK_CORE 1
+#endif
 
 static const char *TAG = "radio_ap";
 
@@ -601,7 +613,7 @@ static void patch_timer_cb(void *arg)
     // Run the heap scan + logging on a real task stack, not the
     // esp_timer task (default 3584 B; vsnprintf alone is heavy).
     if (xTaskCreatePinnedToCore(patch_task, "wpa_patch", 8192, NULL,
-                                9, NULL, 1) != pdPASS) {
+                                9, NULL, RADIO_TASK_CORE) != pdPASS) {
         usb_link_log("hostap patch task create failed, running inline");
         hostap_neutralize_wpa_sm();
         hostap_patch_conf_wpa(0, "delayed-after-assoc");
@@ -966,7 +978,7 @@ esp_err_t radio_ap_init(void)
         return ESP_ERR_NO_MEM;
     }
     if (xTaskCreatePinnedToCore(mgmt_task, "mgmt_assoc", 4096, NULL, 9,
-                                NULL, 1) != pdPASS) {
+                                NULL, RADIO_TASK_CORE) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     ESP_ERROR_CHECK(esp_netif_init());
@@ -1140,6 +1152,172 @@ esp_err_t radio_ap_stop(void)
     return radio_ap_stop_common();
 }
 
+
+// Minimal DNS responder for the offline AP: answers every A query
+// with the AP address so the console's connectivity check gets a
+// reply instead of deauthenticating (reason=3 ~1.5s after join,
+// observed on Switch 2). Nothing leaves the ESP32.
+static volatile int s_dns_running;
+static int s_dns_sock = -1;
+
+static void dns_task(void *arg)
+{
+    (void)arg;
+    uint8_t buf[512];
+    while (s_dns_running) {
+        struct sockaddr_in from;
+        socklen_t flen = sizeof(from);
+        int n = recvfrom(s_dns_sock, buf, sizeof(buf), 0,
+                         (struct sockaddr *)&from, &flen);
+        if (n < 12) {
+            continue;
+        }
+        uint16_t qd = (buf[4] << 8) | buf[5];
+        if (qd != 1) {
+            continue;
+        }
+        int pos = 12;
+        while (pos < n && buf[pos] != 0) {
+            pos += buf[pos] + 1;
+        }
+        pos += 1;  // root label
+        if (pos + 4 > n) {
+            continue;
+        }
+        uint16_t qtype = (buf[pos] << 8) | buf[pos + 1];
+        {
+            char name[128];
+            int ni = 0;
+            int p2 = 12;
+            while (p2 < n && buf[p2] != 0 && ni < 120) {
+                int lab = buf[p2++];
+                if (ni > 0) name[ni++] = '.';
+                for (int i = 0; i < lab && p2 < n && ni < 126; i++) {
+                    char ch = (char)buf[p2++];
+                    name[ni++] = (ch >= 32 && ch < 127) ? ch : '?';
+                }
+            }
+            name[ni] = '\0';
+            usb_link_log("dns query type=%u name=%s", qtype, name);
+        }
+        int qend = pos + 4;
+        buf[2] |= 0x84;  // QR + AA
+        buf[3] = 0x80;   // RA, no error
+        if (qend + 16 <= (int)sizeof(buf)) {
+            buf[6] = 0; buf[7] = 1;  // ANCOUNT=1
+            uint8_t *a = buf + qend;
+            a[0] = 0xC0; a[1] = 0x0C;      // name pointer
+            a[2] = 0; a[3] = 1;            // A
+            a[4] = 0; a[5] = 1;            // IN
+            a[6] = 0; a[7] = 0; a[8] = 0; a[9] = 60;  // TTL
+            a[10] = 0; a[11] = 4;
+            memcpy(a + 12, s_host_ip, 4);
+            sendto(s_dns_sock, buf, qend + 16, 0,
+                   (struct sockaddr *)&from, flen);
+        } else {
+            buf[6] = 0; buf[7] = 0;
+            sendto(s_dns_sock, buf, qend, 0,
+                   (struct sockaddr *)&from, flen);
+        }
+    }
+    vTaskDelete(NULL);
+}
+
+static void dns_start(void)
+{
+    s_dns_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s_dns_sock < 0) {
+        return;
+    }
+    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+    setsockopt(s_dns_sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(53);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(s_dns_sock, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        close(s_dns_sock);
+        s_dns_sock = -1;
+        return;
+    }
+    s_dns_running = 1;
+    xTaskCreatePinnedToCore(dns_task, "dns", 4096, NULL, 4, NULL,
+                            RADIO_TASK_CORE);
+}
+
+static void dns_stop(void)
+{
+    s_dns_running = 0;
+    if (s_dns_sock >= 0) {
+        close(s_dns_sock);
+        s_dns_sock = -1;
+    }
+}
+
+// Nintendo connectivity-check HTTP responder (conntest/ctest hosts),
+// after soniciso1's CivSwitchFS-kaiHEN Safe Edition (MIT), itself
+// adapted from 90DNS. Lets the console accept the offline AP.
+static volatile int s_http_running;
+static int s_http_sock = -1;
+static void http_task(void *arg)
+{
+    (void)arg;
+    while (s_http_running) {
+        struct sockaddr_in from; socklen_t flen = sizeof(from);
+        int c = accept(s_http_sock, (struct sockaddr *)&from, &flen);
+        if (c < 0) continue;
+        struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
+        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        char req[1024];
+        int n = recv(c, req, sizeof(req) - 1, 0);
+        if (n > 0) {
+            req[n] = '\0';
+            usb_link_log("http check %.120s", req);
+            const char *body = "ok";
+            const char *ctype = "text/plain";
+            if (strstr(req, "conntest.nintendowifi.net")) {
+                body = "<html><head><title>HTML Page</title></head>"
+                       "<body>This is test.html page</body></html>";
+                ctype = "text/html";
+            }
+            char resp[512];
+            int len = snprintf(resp, sizeof(resp),
+                "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\n"
+                "X-Organization: Nintendo\r\nContent-Type: %s\r\n"
+                "Content-Length: %d\r\nConnection: close\r\n\r\n%s",
+                ctype, (int)strlen(body), body);
+            send(c, resp, len, 0);
+        }
+        close(c);
+    }
+    vTaskDelete(NULL);
+}
+static void http_start(void)
+{
+    s_http_sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s_http_sock < 0) return;
+    int one = 1;
+    setsockopt(s_http_sock, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+    setsockopt(s_http_sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(80);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(s_http_sock, (struct sockaddr *)&addr, sizeof(addr)) != 0 ||
+        listen(s_http_sock, 2) != 0) {
+        close(s_http_sock); s_http_sock = -1; return;
+    }
+    s_http_running = 1;
+    xTaskCreatePinnedToCore(http_task, "httpchk", 4096, NULL, 4, NULL,
+                            RADIO_TASK_CORE);
+}
+static void http_stop(void)
+{
+    s_http_running = 0;
+    if (s_http_sock >= 0) { close(s_http_sock); s_http_sock = -1; }
+}
+
 esp_err_t radio_offline_ap_start(const radio_offline_ap_config_t *cfg)
 {
     if (s_running) {
@@ -1185,8 +1363,6 @@ esp_err_t radio_offline_ap_start(const radio_offline_ap_config_t *cfg)
     wifi_cfg.ap.dtim_period = 1;
     wifi_cfg.ap.beacon_interval = 100;
     wifi_cfg.ap.gtk_rekey_interval = 3600; // normal AP behaviour
-    wifi_cfg.ap.pmf_cfg.capable = false;
-    wifi_cfg.ap.pmf_cfg.required = false;
 
     err = esp_wifi_set_protocol(
         WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G |
@@ -1198,6 +1374,17 @@ esp_err_t radio_offline_ap_start(const radio_offline_ap_config_t *cfg)
     ESP_LOGI(TAG, "offline set_config: %s", esp_err_to_name(err));
     if (err != ESP_OK) {
         return err;
+    }
+    // DNS info BEFORE wifi start (Safe Edition ordering): the
+    // first DHCP lease must already carry the DNS option.
+    {
+        esp_netif_dns_info_t dns = {0};
+        memcpy(&dns.ip.u_addr.ip4.addr, cfg->ap_ip, 4);
+        dns.ip.type = ESP_IPADDR_TYPE_V4;
+        esp_netif_set_dns_info(s_ap_netif, ESP_NETIF_DNS_MAIN, &dns);
+        uint8_t offer_dns = 1;
+        esp_netif_dhcps_option(s_ap_netif, ESP_NETIF_OP_SET,
+            ESP_NETIF_DOMAIN_NAME_SERVER, &offer_dns, sizeof(offer_dns));
     }
     s_mode = RADIO_MODE_OFFLINE;
     err = esp_wifi_start();
@@ -1217,6 +1404,8 @@ esp_err_t radio_offline_ap_start(const radio_offline_ap_config_t *cfg)
         return err;
     }
     s_running = 1;
+    dns_start();
+    http_start();
     usb_link_log("offline AP started ssid=%s ch=%d ap_ip=%d.%d.%d.%d "
                  "(no NAT, no internet)",
                  s_ap_ssid, cfg->channel, cfg->ap_ip[0],
@@ -1229,6 +1418,8 @@ esp_err_t radio_offline_ap_stop(void)
     if (s_mode != RADIO_MODE_OFFLINE) {
         return ESP_OK;
     }
+    dns_stop();
+    http_stop();
     return radio_ap_stop_common();
 }
 
@@ -1294,7 +1485,7 @@ esp_err_t radio_ap_set_advertisement(const uint8_t *frame, size_t len,
     xSemaphoreGive(s_adv_mutex);
     if (s_adv_task == NULL) {
         BaseType_t ok = xTaskCreatePinnedToCore(adv_task, "adv_tx", 4096,
-                                                NULL, 8, &s_adv_task, 1);
+                                                NULL, 8, &s_adv_task, RADIO_TASK_CORE);
         if (ok != pdPASS) {
             return ESP_ERR_NO_MEM;
         }
