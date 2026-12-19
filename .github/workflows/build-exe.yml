@@ -4,14 +4,15 @@
 #                 builds the firmwares and merges them:
 #                   ESP32-S3      -> firmware/bin/bedrop-firmware-0.2.0-bedrop.bin
 #                   ESP32-S2 Mini -> firmware/bin/bedrop-firmware-s2-0.2.0-bedrop.bin
-#                   ESP32-S3 Super Mini (beta)
+#                   ESP32-S3 Super Mini
 #                                 -> firmware/bin/bedrop-firmware-s3-supermini-0.2.0-bedrop.bin
 #                 (S2 Mini support is based on Alberto Antonio
 #                 Mariscal's port; the images are built here, not
 #                 taken from the fork. The Super Mini build is the
 #                 esp32s3 target with sdkconfig.defaults.
 #                 esp32s3-supermini passed via SDKCONFIG_DEFAULTS;
-#                 beta, not yet verified on real hardware.)
+#                 verified on real hardware by Ignacio
+#                 (@ignacio8ule), reported 2026-12-20.)
 #   exe job:      PyInstaller (packaging/bedrop-ldn-host.spec) on
 #                 Windows, both firmware images bundled + copied
 #                 next to the exe, zipped as
