@@ -1,3 +1,26 @@
+# Build the distributed Windows exe, firmware included.
+#
+#   firmware job: ESP-IDF v6.1.x (pinned in firmware/CMakeLists.txt)
+#                 builds the firmwares and merges them:
+#                   ESP32-S3      -> firmware/bin/bedrop-firmware-0.2.0-bedrop.bin
+#                   ESP32-S2 Mini -> firmware/bin/bedrop-firmware-s2-0.2.0-bedrop.bin
+#                   ESP32-S3 Super Mini (beta)
+#                                 -> firmware/bin/bedrop-firmware-s3-supermini-0.2.0-bedrop.bin
+#                 (S2 Mini support is based on Alberto Antonio
+#                 Mariscal's port; the images are built here, not
+#                 taken from the fork. The Super Mini build is the
+#                 esp32s3 target with sdkconfig.defaults.
+#                 esp32s3-supermini passed via SDKCONFIG_DEFAULTS;
+#                 beta, not yet verified on real hardware.)
+#   exe job:      PyInstaller (packaging/bedrop-ldn-host.spec) on
+#                 Windows, both firmware images bundled + copied
+#                 next to the exe, zipped as
+#                 bedropldn-windows-esp32.zip
+#   release job:  on v* tags, attaches the zip to a GitHub release
+#
+# The `ldn` package is NOT bundled (spec excludes it); the exe
+# downloads it from PyPI once at runtime. prod.keys / world / packs
+# / BDS are never in the artifact either.
 name: build-exe
 
 on:
@@ -17,18 +40,29 @@ jobs:
       matrix:
         include:
           - target: esp32s3
+            slug: esp32s3
             image: bedrop-firmware-0.2.0-bedrop.bin
             merge_args: "--flash_mode dio --flash_freq 80m --flash_size 16MB"
           - target: esp32s2
+            slug: esp32s2
             image: bedrop-firmware-s2-0.2.0-bedrop.bin
             merge_args: "--flash_size 4MB"
+          - target: esp32s3
+            slug: esp32s3-supermini
+            image: bedrop-firmware-s3-supermini-0.2.0-bedrop.bin
+            merge_args: "--flash_size 4MB"
+            sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.defaults.esp32s3-supermini"
     steps:
       - uses: actions/checkout@v4
-      - name: Build firmware (ESP-IDF v6.1.x)
+      - name: Build ${{ matrix.slug }} firmware (ESP-IDF v6.1.x)
         working-directory: firmware
         run: |
           . "$IDF_PATH/export.sh"
-          idf.py set-target ${{ matrix.target }}
+          if [ -n "${{ matrix.sdkconfig_defaults }}" ]; then
+            idf.py -DSDKCONFIG_DEFAULTS="${{ matrix.sdkconfig_defaults }}" set-target ${{ matrix.target }}
+          else
+            idf.py set-target ${{ matrix.target }}
+          fi
           idf.py build
           mkdir -p bin
           python -m esptool --chip ${{ matrix.target }} merge_bin \
@@ -40,7 +74,7 @@ jobs:
           ls -l bin/${{ matrix.image }}
       - uses: actions/upload-artifact@v4
         with:
-          name: firmware-bin-${{ matrix.target }}
+          name: firmware-bin-${{ matrix.slug }}
           path: firmware/bin/${{ matrix.image }}
           if-no-files-found: error
 
@@ -74,6 +108,7 @@ jobs:
           New-Item -ItemType Directory -Force dist/bedropldn-windows-esp32/firmware/bin | Out-Null
           Copy-Item firmware/bin/bedrop-firmware-0.2.0-bedrop.bin dist/bedropldn-windows-esp32/firmware/bin/
           Copy-Item firmware/bin/bedrop-firmware-s2-0.2.0-bedrop.bin dist/bedropldn-windows-esp32/firmware/bin/
+          Copy-Item firmware/bin/bedrop-firmware-s3-supermini-0.2.0-bedrop.bin dist/bedropldn-windows-esp32/firmware/bin/
           Copy-Item firmware/bin/README.md dist/bedropldn-windows-esp32/firmware/bin/
           Copy-Item README.md dist/bedropldn-windows-esp32/
           Copy-Item README.ja.md dist/bedropldn-windows-esp32/
@@ -108,7 +143,7 @@ jobs:
           name: bedropldn-windows-esp32
       - name: Attach zip to the GitHub release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p pkg/bedropldn-windows-esp32
           cp -r ./* pkg/bedropldn-windows-esp32/ 2>/dev/null || true
