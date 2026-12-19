@@ -40,18 +40,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # bootloader_offset: the ESP32-S3 ROM boots the
+          # second-stage bootloader from 0x0, but the ESP32-S2 ROM
+          # expects it at 0x1000. Merging an S2 image with the
+          # bootloader at 0x0 produces an image that does not boot
+          # (invalid header 0x616f6c74; issue #1).
           - target: esp32s3
             slug: esp32s3
             image: bedrop-firmware-0.2.0-bedrop.bin
             merge_args: "--flash_mode dio --flash_freq 80m --flash_size 16MB"
+            bootloader_offset: "0x0"
           - target: esp32s2
             slug: esp32s2
             image: bedrop-firmware-s2-0.2.0-bedrop.bin
             merge_args: "--flash_size 4MB"
+            bootloader_offset: "0x1000"
           - target: esp32s3
             slug: esp32s3-supermini
             image: bedrop-firmware-s3-supermini-0.2.0-bedrop.bin
             merge_args: "--flash_size 4MB"
+            bootloader_offset: "0x0"
             sdkconfig_defaults: "sdkconfig.defaults;sdkconfig.defaults.esp32s3-supermini"
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +77,7 @@ jobs:
           python -m esptool --chip ${{ matrix.target }} merge_bin \
             -o bin/${{ matrix.image }} \
             ${{ matrix.merge_args }} \
-            0x0 build/bootloader/bootloader.bin \
+            ${{ matrix.bootloader_offset }} build/bootloader/bootloader.bin \
             0x8000 build/partition_table/partition-table.bin \
             0x10000 build/bedrop_esp32_radio.bin
           ls -l bin/${{ matrix.image }}
