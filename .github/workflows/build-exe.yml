@@ -86,6 +86,7 @@ jobs:
           name: firmware-bin-${{ matrix.slug }}
           path: firmware/bin/${{ matrix.image }}
           if-no-files-found: error
+          retention-days: 1
 
   exe:
     needs: firmware
@@ -139,6 +140,7 @@ jobs:
           name: bedropldn-windows-esp32
           path: dist/bedropldn-windows-esp32
           if-no-files-found: error
+          retention-days: 1
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
