@@ -426,6 +426,27 @@ class PackagingFilesTest(unittest.TestCase):
         # smoke test must not fail on that stale exit code.
         self.assertIn("$global:LASTEXITCODE = 0", workflow)
 
+    def test_workflow_bootloader_offsets(self):
+        # Issue #1: the ESP32-S2 ROM expects the second-stage
+        # bootloader at 0x1000, while ESP32-S3 merges it at 0x0.
+        # An S2 merged image with the bootloader at 0x0 does not
+        # boot (invalid header 0x616f6c74), so the merge step must
+        # take the offset from the matrix per chip.
+        workflow = self._read(".github", "workflows",
+                              "build-exe.yml")
+        self.assertIn("${{ matrix.bootloader_offset }} "
+                      "build/bootloader/bootloader.bin", workflow)
+        self.assertNotIn("0x0 build/bootloader/bootloader.bin",
+                         workflow)
+        offsets = {}
+        for entry in workflow.split("- target: ")[1:]:
+            target = entry.split()[0]
+            self.assertIn("bootloader_offset:", entry)
+            offset = (entry.split("bootloader_offset:")[1]
+                      .split()[0].strip('"'))
+            offsets.setdefault(target, set()).add(offset)
+        self.assertEqual(offsets["esp32s2"], {"0x1000"})
+        self.assertEqual(offsets["esp32s3"], {"0x0"})
 
     def test_readmes_split_en_ja_with_helper_note(self):
         en = self._read("README.md")
