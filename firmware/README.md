@@ -18,7 +18,7 @@ firmware/
 ├── CMakeLists.txt          ESP-IDF v6.1.x 固定（NX2 と同じ理由）
 ├── sdkconfig.defaults      共通設定（Wi-Fi / lwIP 等）
 ├── sdkconfig.defaults.esp32s3  S3: 16MB / 8MB octal PSRAM
-├── sdkconfig.defaults.esp32s3-supermini  S3 Super Mini（ベータ）: 4MB / 2MB quad PSRAM
+├── sdkconfig.defaults.esp32s3-supermini  S3 Super Mini: 4MB / 2MB quad PSRAM
 ├── sdkconfig.defaults.esp32s2  S2 Mini: 4MB / 2MB quad PSRAM / TinyUSB
 └── main/
     ├── app_main.c          コマンドディスパッチ（NX2 ベース、UDP 追加）

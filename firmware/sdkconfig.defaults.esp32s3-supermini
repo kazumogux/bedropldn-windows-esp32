@@ -1,6 +1,7 @@
 # Target: ESP32-S3 Super Mini (ESP32-S3FH4R2): 4MB flash,
 # 2MB quad PSRAM, native USB Serial/JTAG like the regular S3.
-# BETA: not yet verified on real hardware.
+# Verified on real hardware by Ignacio (@ignacio8ule),
+# reported 2026-12-20.
 # Same esp32s3 target as sdkconfig.defaults.esp32s3, so ESP-IDF
 # does NOT apply this file automatically; the build must pass it
 # explicitly, e.g. (later files override earlier ones):

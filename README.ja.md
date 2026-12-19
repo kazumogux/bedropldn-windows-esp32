@@ -32,8 +32,9 @@ kaiHEN＋hbmenu）。作者の本体では完走テストができておらず
 （N16R8系、8MBオクタルPSRAM）。通常版S3ファームは
 それより小さいS3ボードでは起動しない。ESP32-S3 Super Mini
 （ESP32-S3FH4R2、フラッシュ4MB／2MBクアッドPSRAM）には
-専用のベータ版ビルドがある（「ボード」で
-「ESP32-S3 Super Mini（ベータ）」を選択）。実機未検証。
+専用ビルドがある（「ボード」で
+「ESP32-S3 Super Mini」を選択）。Ignacioさん
+（@ignacio8ule）の実機で動作確認済み。
 ESP32-S2 Mini（LOLIN S2 Mini）も対応。
 
 実機で判明した注意点: 成功した本体は多言語版で、Minecraft の
@@ -194,7 +195,7 @@ artifact 化する。`v*` タグでは GitHub Release にも添付する。
 3. ボードを接続する（ESP32-S3はネイティブUSB側のソケット、
    UART側ではない。ESP32-S2 MiniはUSB-C）。ポートは自動検出
    され、違う場合は「再検出」か手動選択。「ボード」で実物
-   （ESP32-S3 / ESP32-S3 Super Mini（ベータ）/ ESP32-S2 Mini）
+   （ESP32-S3 / ESP32-S3 Super Mini / ESP32-S2 Mini）
    を選び、「ファームを書き込む」
    を押す（選択したボード用の同梱バイナリ 0.2.0-bedrop。
    失敗時はBOOTを押しながら再試行）。その後prod.keys、

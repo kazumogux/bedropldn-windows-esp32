@@ -1027,8 +1027,8 @@ class BoardSelectionTest(unittest.TestCase):
             self.assertEqual(table["board_esp32s2"],
                              "ESP32-S2 Mini")
             label = table["board_esp32s3_supermini"]
-            self.assertIn("Super Mini", label)
-            self.assertTrue(any(
+            self.assertEqual(label, "ESP32-S3 Super Mini")
+            self.assertFalse(any(
                 mark in label
                 for mark in ("Beta", "beta", "ベータ")), label)
             self.assertIn("{board}", table["flash_confirm_body"])

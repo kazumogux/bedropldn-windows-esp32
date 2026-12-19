@@ -85,12 +85,12 @@ Placas compatibles: una placa ESP32-S3 normal debe tener 16 MB de
 flash (clase N16R8, 8 MB de PSRAM octal); el firmware S3 normal no
 arranca en placas S3 más pequeñas. La ESP32-S3 Super Mini
 (ESP32-S3FH4R2, 4 MB de flash / 2 MB de PSRAM quad) tiene una
-compilación beta dedicada (selecciona "ESP32-S3 Super Mini (beta)"
-en "Placa"); aún no está verificada en hardware real. La ESP32-S2
+compilación dedicada (selecciona "ESP32-S3 Super Mini"
+en "Placa"); está verificada en hardware real por Ignacio
+(@ignacio8ule). La ESP32-S2
 Mini (LOLIN S2 Mini) también es compatible.
 
 Aún no verificado / limitaciones restantes:
-- La compilación beta para ESP32-S3 Super Mini en hardware real
 - El envío de la persistencia sin conexión mediante el ESP32 aún no
   está verificado en hardware real
 - Las propias consolas del autor no pueden probar la ejecución
@@ -236,7 +236,7 @@ previos -> descargar los archivos necesarios -> ajustes -> alojamiento
    conector UART; ESP32-S2 Mini: USB-C). El puerto se detecta
    automáticamente; usa "Refresh" o la selección manual si elige el
    incorrecto. Selecciona tu placa en "Board" (ESP32-S3 / ESP32-S3
-   Super Mini (beta) / ESP32-S2 Mini) y pulsa "Flash firmware"
+   Super Mini / ESP32-S2 Mini) y pulsa "Flash firmware"
    (binario 0.2.0-bedrop incluido para
    la placa seleccionada; si falla, inténtalo de nuevo manteniendo
    pulsado BOOT). Después establece prod.keys, el ID de NSA del amigo

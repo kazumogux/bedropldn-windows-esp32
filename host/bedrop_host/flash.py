@@ -7,7 +7,7 @@ Prebuilt images live in ``firmware/bin/`` next to the project root:
   ESP32-S3, ``bedrop-firmware-s2-0.2.0-bedrop.bin`` for the
   ESP32-S2 Mini (LOLIN S2 Mini; S2 support is based on Alberto
   Antonio Mariscal's port), ``bedrop-firmware-s3-supermini-
-  0.2.0-bedrop.bin`` for the ESP32-S3 Super Mini (beta; same
+  0.2.0-bedrop.bin`` for the ESP32-S3 Super Mini (same
   esp32s3 chip, 4MB flash / 2MB quad PSRAM build);
 - or the ESP-IDF build trio copied as-is: ``bootloader.bin`` (0x0),
   ``partition-table.bin`` (0x8000), ``bedrop_esp32_radio.bin``
@@ -182,7 +182,8 @@ _BOARD_SPECS = {
     # but the dedicated 4MB / quad-PSRAM build. Merged image only
     # (like the S2), so it can never be mixed up with the regular
     # S3 trio; only the flash size is forced, the image header
-    # supplies mode/freq. Beta: unverified on real hardware.
+    # supplies mode/freq. Verified on real hardware by
+    # Ignacio (@ignacio8ule), reported 2026-12-20.
     BOARD_ESP32S3_SUPERMINI: Board(
         BOARD_ESP32S3_SUPERMINI, "esp32s3",
         MERGED_IMAGE_NAME_S3_SUPERMINI,

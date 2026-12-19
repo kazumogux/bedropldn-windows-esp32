@@ -7,7 +7,8 @@ esptool（exe版は同梱、ソース版はpipで自動インストール）で
 
 - ESP32-S3: `bedrop-firmware-0.2.0-bedrop.bin`（統合イメージ、
   0x0へ書き込み。またはビルド成果物3点、下記B）
-- ESP32-S3 Super Mini（ベータ、実機未検証）:
+- ESP32-S3 Super Mini（Ignacioさん（@ignacio8ule）の
+  実機で動作確認済み）:
   `bedrop-firmware-s3-supermini-0.2.0-bedrop.bin`（統合イメージ
   のみ、0x0へ書き込み。CIビルドで生成・同梱）
 - ESP32-S2 Mini（LOLIN S2 Mini）:
@@ -30,7 +31,8 @@ form, auto-installed with pip in the source form).
 
 - ESP32-S3: `bedrop-firmware-0.2.0-bedrop.bin` (merged image,
   written at 0x0; or the three build outputs, option B below)
-- ESP32-S3 Super Mini (beta, unverified on real hardware):
+- ESP32-S3 Super Mini (verified on real hardware by Ignacio
+  (@ignacio8ule)):
   `bedrop-firmware-s3-supermini-0.2.0-bedrop.bin` (merged image
   only, written at 0x0; built and bundled by CI)
 - ESP32-S2 Mini (LOLIN S2 Mini):
@@ -93,7 +95,7 @@ idf.py build
 python -m esptool --chip esp32s2 merge_bin -o bin\bedrop-firmware-s2-0.2.0-bedrop.bin --flash_size 4MB 0x0 build\bootloader\bootloader.bin 0x8000 build\partition_table\partition-table.bin 0x10000 build\bedrop_esp32_radio.bin
 ```
 
-ESP32-S3 Super Mini（ベータ）/ Super Mini (beta; same esp32s3
+ESP32-S3 Super Mini / Super Mini (same esp32s3
 target, so its defaults file must be passed explicitly):
 
 ```

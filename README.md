@@ -33,9 +33,9 @@ Supported boards: a regular ESP32-S3 board must have 16 MB
 flash (N16R8 class, 8 MB octal PSRAM); the regular S3 firmware
 does not boot on smaller S3 boards. The ESP32-S3 Super Mini
 (ESP32-S3FH4R2, 4 MB flash / 2 MB quad PSRAM) has a dedicated
-beta build (select "ESP32-S3 Super Mini (Beta)" under "Board");
-it is not yet verified on real hardware. The ESP32-S2 Mini
-(LOLIN S2 Mini) is also supported.
+build (select "ESP32-S3 Super Mini" under "Board"); it is
+verified on real hardware by Ignacio (@ignacio8ule). The
+ESP32-S2 Mini (LOLIN S2 Mini) is also supported.
 
 Notes from real-hardware testing: the successful console was a
 multi-language model. With Minecraft's display language set to
@@ -83,7 +83,6 @@ Secret material (resolved):
   the real-hardware join on FW 23.6.0).
 
 Not yet verified:
-- The ESP32-S3 Super Mini beta build on real hardware
 - The ESP32 offline persistence send on real hardware
 - A complete run on the author's own consoles (no cached friend
   on the 23.0.1-or-lower units)
@@ -205,7 +204,7 @@ Normally everything is done from the GUI:
    socket; ESP32-S2 Mini: USB-C). The port is auto-detected; use
    "Refresh" or manual selection if it picks the wrong one.
    Select your board under "Board" (ESP32-S3 / ESP32-S3 Super
-   Mini (Beta) / ESP32-S2 Mini)
+   Mini / ESP32-S2 Mini)
    and press "Flash firmware" (bundled 0.2.0-bedrop binary for
    the selected board; if it fails, retry while holding BOOT).
    Then set prod.keys, the friend's NSA ID, and the channel,

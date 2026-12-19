@@ -517,7 +517,7 @@ class PackagingFilesTest(unittest.TestCase):
             self.assertIn("ESP32-S2 Mini", readme)
             self.assertIn("GPL-3.0", readme)
 
-    def test_supermini_beta_support_files(self):
+    def test_supermini_support_files(self):
         # Dedicated S3-target defaults: 4MB flash, quad PSRAM.
         sm = self._read("firmware",
                         "sdkconfig.defaults.esp32s3-supermini")
@@ -536,13 +536,18 @@ class PackagingFilesTest(unittest.TestCase):
                       workflow)
         self.assertIn("SDKCONFIG_DEFAULTS", workflow)
         # READMEs state the regular S3 needs 16MB flash and the
-        # Super Mini build is a beta, in all four languages.
+        # Super Mini build is verified on real hardware (Ignacio),
+        # in all four languages, with no beta wording left.
         for name in ("README.md", "README.ja.md",
                      "README.es.md", "README.pt.md"):
             readme = self._read(name)
             self.assertIn("ESP32-S3 Super Mini", readme)
             self.assertIn("ESP32-S3FH4R2", readme)
             self.assertIn("16MB", readme.replace("16 MB", "16MB"))
+            self.assertIn("@ignacio8ule", readme)
+            self.assertNotIn("Super Mini (Beta)", readme)
+            self.assertNotIn("Super Mini (beta)", readme)
+            self.assertNotIn("Super Mini（ベータ）", readme)
 
 
 if __name__ == "__main__":

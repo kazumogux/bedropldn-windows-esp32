@@ -443,7 +443,7 @@ class BoardSupportTest(unittest.TestCase):
 
 
 class SuperMiniBoardTest(unittest.TestCase):
-    """ESP32-S3 Super Mini (beta): esp32s3 chip, dedicated 4MB /
+    """ESP32-S3 Super Mini: esp32s3 chip, dedicated 4MB /
     quad-PSRAM merged image, never mixed up with the regular S3
     (16MB) or S2 images."""
 
