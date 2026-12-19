@@ -1026,6 +1026,11 @@ class BoardSelectionTest(unittest.TestCase):
             self.assertEqual(table["board_esp32s3"], "ESP32-S3")
             self.assertEqual(table["board_esp32s2"],
                              "ESP32-S2 Mini")
+            label = table["board_esp32s3_supermini"]
+            self.assertIn("Super Mini", label)
+            self.assertTrue(any(
+                mark in label
+                for mark in ("Beta", "beta", "ベータ")), label)
             self.assertIn("{board}", table["flash_confirm_body"])
             self.assertIn("Alberto Antonio Mariscal",
                           table["credits"])
@@ -1059,6 +1064,10 @@ class BoardSelectionTest(unittest.TestCase):
                                   board="bogus")
             loaded = gui.load_gui_settings(path=path)
             self.assertEqual(loaded["board"], "esp32s3")
+            gui.save_gui_settings("", "", 6, path=path,
+                                  board="esp32s3_supermini")
+            loaded = gui.load_gui_settings(path=path)
+            self.assertEqual(loaded["board"], "esp32s3_supermini")
 
 
 class FontFamilyTest(unittest.TestCase):

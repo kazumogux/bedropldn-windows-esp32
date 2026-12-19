@@ -440,3 +440,93 @@ class BoardSupportTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any(
             flash.MERGED_IMAGE_NAME_S2 in line for line in logs))
+
+
+class SuperMiniBoardTest(unittest.TestCase):
+    """ESP32-S3 Super Mini (beta): esp32s3 chip, dedicated 4MB /
+    quad-PSRAM merged image, never mixed up with the regular S3
+    (16MB) or S2 images."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.bin_dir = Path(self.tmp.name)
+
+    def _touch(self, name):
+        (self.bin_dir / name).write_bytes(
+            flash.FIRMWARE_VERSION.encode())
+
+    def test_board_spec(self):
+        spec = flash.board_spec("esp32s3_supermini")
+        self.assertEqual(spec.board_id, "esp32s3_supermini")
+        self.assertEqual(spec.chip, "esp32s3")
+        self.assertEqual(spec.merged_image_name,
+                         flash.MERGED_IMAGE_NAME_S3_SUPERMINI)
+        self.assertIn("esp32s3_supermini", flash.BOARDS)
+
+    def test_supermini_image_found_only_for_supermini(self):
+        self._touch(flash.MERGED_IMAGE_NAME_S3_SUPERMINI)
+        images = flash.find_firmware_images(
+            self.bin_dir, board="esp32s3_supermini")
+        self.assertEqual(len(images), 1)
+        self.assertEqual(images[0].path.name,
+                         flash.MERGED_IMAGE_NAME_S3_SUPERMINI)
+        # Never offered for the regular S3 or the S2 Mini.
+        self.assertEqual(flash.find_firmware_images(self.bin_dir),
+                         [])
+        self.assertEqual(
+            flash.find_firmware_images(self.bin_dir,
+                                       board="esp32s2"), [])
+
+    def test_s3_trio_not_offered_for_supermini(self):
+        for name in ("bootloader.bin", "partition-table.bin",
+                     "bedrop_esp32_radio.bin"):
+            self._touch(name)
+        self.assertEqual(
+            flash.find_firmware_images(
+                self.bin_dir, board="esp32s3_supermini"), [])
+        self.assertEqual(
+            len(flash.find_firmware_images(self.bin_dir)), 3)
+
+    def test_supermini_esptool_command(self):
+        images = [flash.FlashImage(
+            Path(flash.MERGED_IMAGE_NAME_S3_SUPERMINI), 0x0)]
+        cmd = flash.build_esptool_command(
+            "COM8", images, python="python",
+            board="esp32s3_supermini")
+        self.assertEqual(cmd[:6], ["python", "-m", "esptool",
+                                   "--chip", "esp32s3", "--port"])
+        self.assertIn("write_flash", cmd)
+        self.assertIn("4MB", cmd)
+        self.assertNotIn("16MB", cmd)
+        self.assertEqual(
+            cmd[-2:], ["0x0", flash.MERGED_IMAGE_NAME_S3_SUPERMINI])
+
+    def test_flash_supermini_success_uses_merged_image(self):
+        self._touch(flash.MERGED_IMAGE_NAME_S3_SUPERMINI)
+        calls = []
+
+        def fake_popen(cmd, **kwargs):
+            calls.append(cmd)
+            return _FakeProc(["Hash of data verified."], 0)
+
+        ok = flash.flash_firmware(
+            "COM8", lambda text: None, bin_dir=self.bin_dir,
+            popen=fake_popen,
+            runner=lambda *a, **k: _Result(0),
+            board="esp32s3_supermini")
+        self.assertTrue(ok)
+        self.assertIn("esp32s3", calls[0])
+        self.assertTrue(any(
+            flash.MERGED_IMAGE_NAME_S3_SUPERMINI in part
+            for part in calls[0]))
+
+    def test_flash_supermini_missing_binary_guidance(self):
+        logs = []
+        ok = flash.flash_firmware(
+            "COM8", logs.append, bin_dir=self.bin_dir,
+            board="esp32s3_supermini")
+        self.assertFalse(ok)
+        self.assertTrue(any(
+            flash.MERGED_IMAGE_NAME_S3_SUPERMINI in line
+            for line in logs))

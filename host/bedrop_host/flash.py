@@ -6,7 +6,9 @@ Prebuilt images live in ``firmware/bin/`` next to the project root:
   app) written at 0x0 -- ``bedrop-firmware-0.2.0-bedrop.bin`` for
   ESP32-S3, ``bedrop-firmware-s2-0.2.0-bedrop.bin`` for the
   ESP32-S2 Mini (LOLIN S2 Mini; S2 support is based on Alberto
-  Antonio Mariscal's port);
+  Antonio Mariscal's port), ``bedrop-firmware-s3-supermini-
+  0.2.0-bedrop.bin`` for the ESP32-S3 Super Mini (beta; same
+  esp32s3 chip, 4MB flash / 2MB quad PSRAM build);
 - or the ESP-IDF build trio copied as-is: ``bootloader.bin`` (0x0),
   ``partition-table.bin`` (0x8000), ``bedrop_esp32_radio.bin``
   (0x10000, ``app.bin`` also accepted).
@@ -59,6 +61,8 @@ from .resources import (
 FIRMWARE_VERSION = "0.2.0-bedrop"
 MERGED_IMAGE_NAME = f"bedrop-firmware-{FIRMWARE_VERSION}.bin"
 MERGED_IMAGE_NAME_S2 = f"bedrop-firmware-s2-{FIRMWARE_VERSION}.bin"
+MERGED_IMAGE_NAME_S3_SUPERMINI = \
+    f"bedrop-firmware-s3-supermini-{FIRMWARE_VERSION}.bin"
 
 _MESSAGES = {
     "ja": {
@@ -149,7 +153,8 @@ def _msg(lang, key: str, **kwargs) -> str:
 
 BOARD_ESP32S3 = "esp32s3"
 BOARD_ESP32S2 = "esp32s2"
-BOARDS = (BOARD_ESP32S3, BOARD_ESP32S2)
+BOARD_ESP32S3_SUPERMINI = "esp32s3_supermini"
+BOARDS = (BOARD_ESP32S3, BOARD_ESP32S3_SUPERMINI, BOARD_ESP32S2)
 DEFAULT_BOARD = BOARD_ESP32S3
 
 
@@ -173,6 +178,15 @@ _BOARD_SPECS = {
          "--flash_size", "16MB")),
     BOARD_ESP32S2: Board(
         BOARD_ESP32S2, "esp32s2", MERGED_IMAGE_NAME_S2, ()),
+    # Super Mini (ESP32-S3FH4R2): same chip as the regular S3,
+    # but the dedicated 4MB / quad-PSRAM build. Merged image only
+    # (like the S2), so it can never be mixed up with the regular
+    # S3 trio; only the flash size is forced, the image header
+    # supplies mode/freq. Beta: unverified on real hardware.
+    BOARD_ESP32S3_SUPERMINI: Board(
+        BOARD_ESP32S3_SUPERMINI, "esp32s3",
+        MERGED_IMAGE_NAME_S3_SUPERMINI,
+        ("--flash_size", "4MB")),
 }
 
 

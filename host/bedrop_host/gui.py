@@ -148,6 +148,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "channel": "チャンネル",
         "board": "ボード",
         "board_esp32s3": "ESP32-S3",
+        "board_esp32s3_supermini": "ESP32-S3 Super Mini（ベータ）",
         "board_esp32s2": "ESP32-S2 Mini",
         "flash_firmware": "ファームを書き込む",
         "flash_hint": (
@@ -594,6 +595,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "channel": "Channel",
         "board": "Board",
         "board_esp32s3": "ESP32-S3",
+        "board_esp32s3_supermini": "ESP32-S3 Super Mini (Beta)",
         "board_esp32s2": "ESP32-S2 Mini",
         "flash_firmware": "Flash firmware",
         "flash_hint": (
@@ -1044,6 +1046,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "channel": "Canal",
         "board": "Placa",
         "board_esp32s3": "ESP32-S3",
+        "board_esp32s3_supermini": "ESP32-S3 Super Mini (beta)",
         "board_esp32s2": "ESP32-S2 Mini",
         "flash_firmware": "Grabar firmware",
         "flash_hint": "Si falla, reinténtalo manteniendo BOOT pulsado",
@@ -1165,6 +1168,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "channel": "Canal",
         "board": "Placa",
         "board_esp32s3": "ESP32-S3",
+        "board_esp32s3_supermini": "ESP32-S3 Super Mini (beta)",
         "board_esp32s2": "ESP32-S2 Mini",
         "flash_firmware": "Gravar firmware",
         "flash_hint": "Se falhar, tente de novo segurando o BOOT",

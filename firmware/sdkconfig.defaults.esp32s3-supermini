@@ -1,0 +1,16 @@
+# Target: ESP32-S3 Super Mini (ESP32-S3FH4R2): 4MB flash,
+# 2MB quad PSRAM, native USB Serial/JTAG like the regular S3.
+# BETA: not yet verified on real hardware.
+# Same esp32s3 target as sdkconfig.defaults.esp32s3, so ESP-IDF
+# does NOT apply this file automatically; the build must pass it
+# explicitly, e.g. (later files override earlier ones):
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s3-supermini" set-target esp32s3
+# CI (.github/workflows/build-exe.yml) does exactly that.
+CONFIG_IDF_TARGET="esp32s3"
+
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_40M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
