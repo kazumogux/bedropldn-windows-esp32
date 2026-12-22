@@ -129,8 +129,10 @@ class FetchRequiredFilesTest(unittest.TestCase):
             self.assertIn(downloads.BEDROPFS_REPO_URL, joined)
             self.assertIn(downloads.KAIHEN_REPO_URL, joined)
             # kaiHEN SD files land in kaihen-sdcard next to the
-            # downloads root (explicit-root form), sdcard/
-            # contents only: no bootstrap.bin, no licenses/.
+            # downloads root (explicit-root form): sdcard/
+            # contents, plus the zip-root bootstrap.bin
+            # relocated into kaihen/bin/; no licenses/, and no
+            # bootstrap.bin left at the SD root.
             kaihen = result["kaihen_dir"]
             self.assertEqual(kaihen,
                              root.parent / "kaihen-sdcard")
@@ -260,6 +262,73 @@ class KaihenDownloadTest(unittest.TestCase):
                       kaihen_sha256=hashlib.sha256(
                           bad).hexdigest(), lang="en")
             self.assertIn("sdcard", str(ctx.exception))
+
+    def test_root_bootstrap_relocated_to_kaihen_bin(self):
+        # The official zip carries bootstrap.bin at its root;
+        # kaiHEN needs it at kaihen/bin/bootstrap.bin on the
+        # SD card, so the extraction must relocate it there
+        # (and not leave a copy at the SD root).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "downloads"
+            result = fetch(root)
+            kaihen = result["kaihen_dir"]
+            placed = kaihen / "kaihen" / "bin" / "bootstrap.bin"
+            self.assertEqual(placed.read_bytes(), b"bootstrap")
+            self.assertFalse((kaihen / "bootstrap.bin").exists())
+
+    def test_sdcard_bootstrap_wins_over_root(self):
+        # When the zip already carries
+        # sdcard/kaihen/bin/bootstrap.bin, that copy is kept
+        # and the zip-root bootstrap.bin does not overwrite it.
+        both = make_zip({
+            "sdcard/hbmenu.nro": b"hbmenu",
+            "sdcard/kaihen/bin/bootstrap.bin": b"from-sdcard",
+            "sdcard/kaihen/bin/ro/main": b"ro",
+            "sdcard/kaihen/bin/hen/main": b"hen",
+            "sdcard/kaihen/bin/game/main": b"game",
+            "sdcard/kaihen/lib/libounce.so.1": b"lib",
+            "sdcard/kaihen/system.json": b"{}",
+            "sdcard/switch/ounceshell/ounceshell.nro": b"shell",
+            "bootstrap.bin": b"from-root",
+        })
+        opener = fake_opener({
+            downloads.BEDROPLDN_ARCHIVE_URL: bedropldn_zip(),
+            downloads.BEDROPFS_ARCHIVE_URL: bedropfs_zip(),
+            downloads.KAIHEN_ARCHIVE_URL: both,
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "downloads"
+            result = fetch(root, opener=opener,
+                           kaihen_sha256=hashlib.sha256(
+                               both).hexdigest())
+            kaihen = result["kaihen_dir"]
+            placed = kaihen / "kaihen" / "bin" / "bootstrap.bin"
+            self.assertEqual(placed.read_bytes(), b"from-sdcard")
+            self.assertFalse((kaihen / "bootstrap.bin").exists())
+
+    def test_missing_bootstrap_is_error(self):
+        # No bootstrap.bin anywhere (neither zip root nor
+        # sdcard/kaihen/bin/) means the layout check fails:
+        # kaiHEN would not start without it.
+        no_boot = make_zip({
+            "sdcard/hbmenu.nro": b"hbmenu",
+            "sdcard/kaihen/bin/ro/main": b"ro",
+            "sdcard/kaihen/bin/hen/main": b"hen",
+            "sdcard/kaihen/bin/game/main": b"game",
+            "sdcard/kaihen/lib/libounce.so.1": b"lib",
+            "sdcard/kaihen/system.json": b"{}",
+            "sdcard/switch/ounceshell/ounceshell.nro": b"shell",
+        })
+        opener = fake_opener({
+            downloads.BEDROPLDN_ARCHIVE_URL: bedropldn_zip(),
+            downloads.BEDROPFS_ARCHIVE_URL: bedropfs_zip(),
+            downloads.KAIHEN_ARCHIVE_URL: no_boot,
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(downloads.DownloadError):
+                fetch(Path(tmp) / "downloads", opener=opener,
+                      kaihen_sha256=hashlib.sha256(
+                          no_boot).hexdigest())
 
     def test_log_language_follows_lang(self):
         for lang, needle in (("ja", "取得します"),

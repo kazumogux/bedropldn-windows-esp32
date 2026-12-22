@@ -18,9 +18,13 @@ result:
   and only the ``sdcard/`` contents are extracted, into a
   ``kaihen-sdcard/`` folder next to the exe (source form: next
   to the app), so the user copies that folder's contents to the
-  SD card root. ``bootstrap.bin`` in the zip does not go on the
-  SD card and is not extracted. kaiHEN is not bundled; it is
-  fetched from the official release only on button press.
+  SD card root. The ``bootstrap.bin`` at the zip root is
+  relocated to ``kaihen/bin/bootstrap.bin`` in that folder:
+  kaiHEN needs it there on the SD card, and without it kaiHEN
+  does not start after persistence. When the zip already
+  carries ``sdcard/kaihen/bin/bootstrap.bin``, that copy wins.
+  kaiHEN is not bundled; it is fetched from the official
+  release only on button press.
 
 Extraction is defensive: archive members with absolute paths,
 ``..`` components, drive letters, or symlinks are rejected, and
@@ -62,8 +66,13 @@ KAIHEN_SHA256 = (
     "352ab7668b3bea2aa096718bc9aef687880dcddac31ca634b1229c5d6559d1be")
 KAIHEN_SD_DIRNAME = "kaihen-sdcard"
 # Files that must exist under sdcard/ for the copy to be usable.
+# kaihen/bin/bootstrap.bin is required too: the release zip
+# carries bootstrap.bin at its root, and the extraction below
+# relocates it to kaihen/bin/ (where kaiHEN looks for it on the
+# SD card); without it kaiHEN does not start after persistence.
 KAIHEN_REQUIRED_FILES = (
     "hbmenu.nro",
+    "kaihen/bin/bootstrap.bin",
     "kaihen/bin/ro/main",
     "kaihen/bin/hen/main",
     "kaihen/bin/game/main",
@@ -380,14 +389,18 @@ def _valid_bedropfs(folder: Path) -> bool:
 
 def _extract_kaihen_sdcard(archive: Path, staging: Path,
                            name: str, lang: str) -> int:
-    """Extract only sdcard/ contents of the kaiHEN release zip.
+    """Extract the kaiHEN release zip's SD-card files.
 
     The release zip has no wrapper folder: ``sdcard/...`` plus
-    ``bootstrap.bin`` and ``licenses/`` at the top. Only the
-    sdcard contents land in staging (so staging itself is what
-    the user copies to the SD root); bootstrap.bin does not go
-    on the SD card and is skipped. Same zip-slip / symlink /
-    size guards as _extract_selected.
+    ``bootstrap.bin`` and ``licenses/`` at the top. The sdcard
+    contents land in staging (so staging itself is what the
+    user copies to the SD root), and the zip-root
+    ``bootstrap.bin`` is relocated to ``kaihen/bin/`` in
+    staging, where kaiHEN needs it on the SD card; when the
+    zip already carries ``sdcard/kaihen/bin/bootstrap.bin``,
+    that copy wins and the root one is skipped. ``licenses/``
+    is not extracted. Same zip-slip / symlink / size guards
+    as _extract_selected.
     """
     try:
         zf = zipfile.ZipFile(archive)
@@ -402,14 +415,27 @@ def _extract_kaihen_sdcard(archive: Path, staging: Path,
             raise DownloadError(_msg(
                 lang, "err_too_large", name=name,
                 url=KAIHEN_REPO_URL))
+        # The zip-root bootstrap.bin belongs at kaihen/bin/ on
+        # the SD card; a copy already inside sdcard/ wins, so
+        # the root one is only relocated when sdcard/ has none.
+        has_sdcard_bootstrap = any(
+            _safe_member_parts(member.filename)
+            == ("sdcard", "kaihen", "bin", "bootstrap.bin")
+            for member in members)
         for member in members:
             parts = _safe_member_parts(member.filename)
             if parts is None:
                 raise DownloadError(_msg(
                     lang, "err_archive", name=name,
                     detail=f"unsafe path: {member.filename}"))
-            if parts[0] != "sdcard" or len(parts) == 1:
+            if parts == ("bootstrap.bin",):
+                if has_sdcard_bootstrap:
+                    continue
+                rel = ("kaihen", "bin", "bootstrap.bin")
+            elif parts[0] != "sdcard" or len(parts) == 1:
                 continue
+            else:
+                rel = parts[1:]
             mode = member.external_attr >> 16
             if mode and stat.S_ISLNK(mode):
                 raise DownloadError(_msg(
@@ -420,7 +446,7 @@ def _extract_kaihen_sdcard(archive: Path, staging: Path,
                 raise DownloadError(_msg(
                     lang, "err_too_large", name=name,
                     url=KAIHEN_REPO_URL))
-            target = staging.joinpath(*parts[1:])
+            target = staging.joinpath(*rel)
             if member.is_dir():
                 target.mkdir(parents=True, exist_ok=True)
                 continue
