@@ -999,7 +999,10 @@ class StartupLanguageTest(unittest.TestCase):
                 gui.detect_startup_language(name), "pt", name)
 
     def test_other_locale_starts_english(self):
-        for name in ("en_US.UTF-8", "fr_FR", "C", "", None):
+        # None is excluded: it means "detect from the OS", whose result
+        # depends on the machine's UI language (e.g. "ja" on Japanese
+        # Windows), so no fixed value can be expected here.
+        for name in ("en_US.UTF-8", "fr_FR", "C", ""):
             self.assertEqual(
                 gui.detect_startup_language(name), "en", name)
 
